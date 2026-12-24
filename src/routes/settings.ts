@@ -17,6 +17,8 @@ async function getSettingsObject() {
     facebook_page_url: map["facebook_page_url"] || "https://www.facebook.com/profile.php?id=1571746892679063",
     delivery_inside_dhaka_tk: Number(map["delivery_inside_dhaka_tk"] || 80),
     delivery_outside_dhaka_tk: Number(map["delivery_outside_dhaka_tk"] || 120),
+    inside_dhaka_charge: Number(map["delivery_inside_dhaka_tk"] || 80),
+    outside_dhaka_charge: Number(map["delivery_outside_dhaka_tk"] || 120),
     announcement_bar_bn: map["announcement_bar_bn"] || "সারা দেশে ক্যাশ অন ডেলিভারি · ঢাকার ভিতরে ৮০ টাকা · বাইরে ১২০ টাকা",
     active_season: (map["active_season"] as any) || "winter",
     contact_phone: map["contact_phone"] || null,
