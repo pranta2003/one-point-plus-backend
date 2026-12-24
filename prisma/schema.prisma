@@ -1,0 +1,164 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum DeliveryZone {
+  inside_dhaka
+  outside_dhaka
+}
+
+enum PaymentMethod {
+  cod
+  sslcommerz
+  bkash
+  nagad
+  rocket
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  cancelled
+  verification_pending
+}
+
+enum OrderStatus {
+  new
+  confirmed
+  shipped
+  delivered
+  cancelled
+}
+
+enum PostType {
+  selling
+  review
+  marketing
+}
+
+model Category {
+  id            String    @id @default(uuid())
+  slug          String    @unique
+  name_bn       String
+  name_en       String
+  sort_order    Int       @default(0)
+  is_active     Boolean   @default(true)
+  thumbnail_url String?
+  parent_slug   String?
+  products      Product[]
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+}
+
+model Product {
+  id                 String         @id @default(uuid())
+  slug               String         @unique
+  name_bn            String
+  name_en            String
+  category_id        String
+  category           Category       @relation(fields: [category_id], references: [id], onDelete: Cascade)
+  fabric             String         // Cotton, Pique, Linen, Silk, Wool, Fleece, Blend
+  price_tk           Int?           // null => Inbox for Price
+  original_price_tk  Int?
+  discount_percent   Int?
+  description_bn     String
+  description_en     String?
+  is_featured        Boolean        @default(false)
+  is_winter          Boolean        @default(false)
+  is_active          Boolean        @default(true)
+  images             ProductImage[]
+  variants           Variant[]
+  order_items        OrderItem[]
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
+}
+
+model ProductImage {
+  id            String   @id @default(uuid())
+  product_id    String
+  product       Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  url           String
+  alt_text      String
+  sort_order    Int      @default(0)
+  crop_position String?  // e.g. object-top, object-center
+  zoom_scale    Float?   // e.g. 1.0, 1.25
+  created_at    DateTime @default(now())
+}
+
+model Variant {
+  id          String   @id @default(uuid())
+  product_id  String
+  product     Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  colour      String
+  colour_hex  String?
+  size        String
+  stock       Int?     // null => never fabricate stock
+  created_at  DateTime @default(now())
+}
+
+model Order {
+  id                     String         @id @default(uuid())
+  order_code             String         @unique // e.g. OPP-1001
+  customer_name          String
+  mobile                 String
+  address                String
+  district               String
+  delivery_zone          DeliveryZone
+  subtotal_tk            Int
+  delivery_charge_tk     Int
+  total_tk               Int
+  has_inbox_priced_items Boolean        @default(false)
+  payment_method         PaymentMethod
+  payment_status         PaymentStatus  @default(pending)
+  transaction_id         String?        // tran_id
+  sender_mobile          String?        // mfs_sender_number
+  mfs_trx_id             String?
+  status                 OrderStatus    @default(new)
+  notes                  String?
+  items                  OrderItem[]
+  created_at             DateTime       @default(now())
+  updated_at             DateTime       @updatedAt
+}
+
+model OrderItem {
+  id              String   @id @default(uuid())
+  order_id        String
+  order           Order    @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  product_id      String
+  product         Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  product_name_bn String?
+  product_name_en String?
+  colour          String
+  size            String
+  qty             Int
+  unit_price_tk   Int?
+  created_at      DateTime @default(now())
+}
+
+model Post {
+  id              String    @id @default(uuid())
+  slug            String    @unique
+  title_bn        String
+  title_en        String?
+  body_bn         String
+  body_en         String?
+  type            PostType
+  fabric_tag      String?   // Cotton, Pique, etc.
+  season_tag      String?   // Winter, All Year, etc.
+  cover_image_url String?
+  published_at    DateTime  @default(now())
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+}
+
+model SiteSetting {
+  key        String   @id
+  value      String
+  updated_at DateTime @updatedAt
+}
