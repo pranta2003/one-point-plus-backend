@@ -42,6 +42,11 @@ enum PostType {
   marketing
 }
 
+enum SubscriberChannel {
+  email
+  whatsapp
+}
+
 model Category {
   id            String    @id @default(uuid())
   slug          String    @unique
@@ -161,4 +166,24 @@ model SiteSetting {
   key        String   @id
   value      String
   updated_at DateTime @updatedAt
+}
+
+model Subscriber {
+  id         String            @id @default(cuid())
+  contact    String            @unique
+  channel    SubscriberChannel
+  source     String            @default("footer")
+  created_at DateTime          @default(now())
+}
+
+model ConsentLog {
+  id         String   @id @default(cuid())
+  visitor_id String
+  essential  Boolean  @default(true)
+  analytics  Boolean  @default(false)
+  marketing  Boolean  @default(false)
+  locale     String   @default("bn")
+  user_agent String?
+  ip_hash    String?
+  created_at DateTime @default(now())
 }

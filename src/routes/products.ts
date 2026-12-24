@@ -2,11 +2,18 @@ import { Router } from "express";
 import { prisma } from "../db";
 import { adminAuthMiddleware } from "../middleware/admin";
 import { z } from "zod";
+import { getCache, setCache, clearCachePattern } from "../lib/redis";
 
 const router = Router();
 
 router.get("/products", async (req, res, next) => {
   try {
+    const cacheKey = `products:${JSON.stringify(req.query)}`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
     const { category, fabric, q, search, featured, winter, priced_only, sort } = req.query;
 
     const where: any = { is_active: true };
@@ -62,7 +69,10 @@ router.get("/products", async (req, res, next) => {
       prisma.product.count({ where }),
     ]);
 
-    return res.json({ items, total });
+    const result = { items, total };
+    await setCache(cacheKey, result, 60);
+
+    return res.json(result);
   } catch (err) {
     next(err);
   }
@@ -71,6 +81,12 @@ router.get("/products", async (req, res, next) => {
 router.get("/products/:slug", async (req, res, next) => {
   try {
     const { slug } = req.params;
+    const cacheKey = `product:slug:${slug}`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
     const product = await prisma.product.findFirst({
       where: { slug, is_active: true },
       include: {
@@ -89,6 +105,7 @@ router.get("/products/:slug", async (req, res, next) => {
       });
     }
 
+    await setCache(cacheKey, product, 60);
     return res.json(product);
   } catch (err) {
     next(err);
@@ -169,6 +186,9 @@ router.post("/admin/products", adminAuthMiddleware, async (req, res, next) => {
       },
     });
 
+    await clearCachePattern("products:*");
+    await clearCachePattern("product:*");
+
     return res.status(201).json(product);
   } catch (err) {
     next(err);
@@ -204,6 +224,9 @@ router.patch("/admin/products/:id", adminAuthMiddleware, async (req, res, next) 
       },
     });
 
+    await clearCachePattern("products:*");
+    await clearCachePattern("product:*");
+
     return res.json(updated);
   } catch (err) {
     next(err);
@@ -214,6 +237,10 @@ router.delete("/admin/products/:id", adminAuthMiddleware, async (req, res, next)
   try {
     const { id } = req.params;
     await prisma.product.delete({ where: { id } });
+
+    await clearCachePattern("products:*");
+    await clearCachePattern("product:*");
+
     return res.json({ deleted: true });
   } catch (err) {
     next(err);

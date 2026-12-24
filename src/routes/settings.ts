@@ -1,17 +1,24 @@
 import { Router } from "express";
 import { prisma } from "../db";
 import { adminAuthMiddleware } from "../middleware/admin";
+import { getCache, setCache, delCache } from "../lib/redis";
 
 const router = Router();
 
 async function getSettingsObject() {
+  const cacheKey = "settings:all";
+  const cached = await getCache(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const rows = await prisma.siteSetting.findMany();
   const map: Record<string, string> = {};
   rows.forEach((r) => {
     map[r.key] = r.value;
   });
 
-  return {
+  const settings = {
     brand_name: map["brand_name"] || "One Point Plus",
     facebook_page_id: map["facebook_page_id"] || "1571746892679063",
     facebook_page_url: map["facebook_page_url"] || "https://www.facebook.com/profile.php?id=1571746892679063",
@@ -25,6 +32,9 @@ async function getSettingsObject() {
     whatsapp_number: map["whatsapp_number"] || null,
     shop_address: map["shop_address"] || null,
   };
+
+  await setCache(cacheKey, settings, 60);
+  return settings;
 }
 
 router.get("/settings", async (req, res, next) => {
@@ -48,6 +58,7 @@ router.patch("/admin/settings", adminAuthMiddleware, async (req, res, next) => {
         });
       }
     }
+    await delCache("settings:all");
     const updated = await getSettingsObject();
     return res.json(updated);
   } catch (err) {

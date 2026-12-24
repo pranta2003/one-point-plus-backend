@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import dotenv from "dotenv";
+import hpp from "hpp";
 
 dotenv.config();
 
@@ -13,7 +14,10 @@ import productsRouter from "./routes/products";
 import postsRouter from "./routes/posts";
 import ordersRouter from "./routes/orders";
 import paymentsRouter from "./routes/payments";
+import subscribersRouter from "./routes/subscribers";
+import analyticsRouter from "./routes/analytics";
 import { errorHandler } from "./middleware/errorHandler";
+import { generalLimiter, writeLimiter, adminLimiter, badBotFilter, requestSanitizer } from "./middleware/security";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -45,8 +49,17 @@ app.use(cors({
 }));
 
 app.use(morgan("dev"));
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.use(express.json({ limit: "16kb" }));
+app.use(express.urlencoded({ extended: true, limit: "16kb" }));
+app.use(hpp());
+
+app.use(badBotFilter);
+app.use(requestSanitizer);
+
+// Rate Limiters
+app.use(generalLimiter);
+app.use("/admin", adminLimiter);
+app.use(["/orders", "/api/orders", "/subscribers", "/api/subscribers", "/analytics/consent", "/api/analytics/consent"], writeLimiter);
 
 // Mount routers under both root and /api for maximum compatibility
 const routers = [
@@ -57,6 +70,8 @@ const routers = [
   postsRouter,
   ordersRouter,
   paymentsRouter,
+  subscribersRouter,
+  analyticsRouter,
 ];
 
 for (const router of routers) {
