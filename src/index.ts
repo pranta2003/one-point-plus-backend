@@ -16,6 +16,9 @@ import ordersRouter from "./routes/orders";
 import paymentsRouter from "./routes/payments";
 import subscribersRouter from "./routes/subscribers";
 import analyticsRouter from "./routes/analytics";
+import authRouter from "./routes/auth";
+import messagesRouter from "./routes/messages";
+import chatRouter from "./routes/chat";
 import { errorHandler } from "./middleware/errorHandler";
 import { generalLimiter, writeLimiter, adminLimiter, badBotFilter, requestSanitizer } from "./middleware/security";
 
@@ -72,6 +75,9 @@ const routers = [
   paymentsRouter,
   subscribersRouter,
   analyticsRouter,
+  authRouter,
+  messagesRouter,
+  chatRouter,
 ];
 
 for (const router of routers) {

@@ -1,0 +1,196 @@
+import { Router } from "express";
+import { prisma } from "../db";
+import { authMiddleware, AuthenticatedRequest } from "../middleware/auth";
+import bcryptjs from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { z } from "zod";
+
+const router = Router();
+
+const registerSchema = z.object({
+  full_name: z.string().min(2, "পূর্ণ নাম কমপক্ষে ২ অক্ষরের হতে হবে"),
+  email: z.string().email("সঠিক ইমেইল দিন").optional().nullable(),
+  mobile: z.string().regex(/^01[3-9]\d{8}$/, "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন").optional().nullable(),
+  password: z.string().min(6, "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে"),
+  address: z.string().optional().nullable(),
+  district: z.string().optional().nullable(),
+}).refine(data => data.email || data.mobile, {
+  message: "ইমেইল অথবা মোবাইল নম্বর প্রদান করা বাধ্যতামূলক",
+  path: ["mobile"],
+});
+
+const loginSchema = z.object({
+  identifier: z.string().min(2, "ইমেইল বা মোবাইল দিন"),
+  password: z.string().min(1, "পাসওয়ার্ড দিন"),
+});
+
+const updateProfileSchema = z.object({
+  full_name: z.string().min(2).optional(),
+  email: z.string().email().optional().nullable(),
+  mobile: z.string().regex(/^01[3-9]\d{8}$/).optional().nullable(),
+  address: z.string().optional().nullable(),
+  district: z.string().optional().nullable(),
+  password: z.string().min(6).optional(),
+});
+
+const JWT_SECRET = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
+
+router.post("/auth/register", async (req, res, next) => {
+  try {
+    const payload = registerSchema.parse(req.body);
+
+    if (payload.email) {
+      const existingEmail = await prisma.user.findUnique({ where: { email: payload.email } });
+      if (existingEmail) {
+        return res.status(400).json({ error: { code: "EMAIL_EXISTS", message: "এই ইমেইল দিয়ে ইতিপূর্বে অ্যাকাউন্ট খোলা হয়েছে" } });
+      }
+    }
+    if (payload.mobile) {
+      const existingMobile = await prisma.user.findUnique({ where: { mobile: payload.mobile } });
+      if (existingMobile) {
+        return res.status(400).json({ error: { code: "MOBILE_EXISTS", message: "এই মোবাইল নম্বর দিয়ে ইতিপূর্বে অ্যাকাউন্ট খোলা হয়েছে" } });
+      }
+    }
+
+    const password_hash = await bcryptjs.hash(payload.password, 10);
+
+    const user = await prisma.user.create({
+      data: {
+        full_name: payload.full_name,
+        email: payload.email || null,
+        mobile: payload.mobile || null,
+        password_hash,
+        address: payload.address || null,
+        district: payload.district || null,
+      },
+    });
+
+    const token = jwt.sign(
+      { id: user.id, email: user.email, mobile: user.mobile },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    const { password_hash: _, ...userProfile } = user;
+    return res.status(201).json({ token, user: userProfile });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/auth/login", async (req, res, next) => {
+  try {
+    const payload = loginSchema.parse(req.body);
+    const identifier = payload.identifier.trim();
+
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: identifier },
+          { mobile: identifier },
+        ],
+      },
+    });
+
+    if (!user) {
+      return res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "ব্যবহারকারী পাওয়া যায়নি বা ভুল তথ্য" } });
+    }
+
+    const isPasswordValid = await bcryptjs.compare(payload.password, user.password_hash);
+    if (!isPasswordValid) {
+      return res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "পাসওয়ার্ড ভুল হয়েছে" } });
+    }
+
+    const token = jwt.sign(
+      { id: user.id, email: user.email, mobile: user.mobile },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    const { password_hash: _, ...userProfile } = user;
+    return res.json({ token, user: userProfile });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/auth/me", authMiddleware, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const userId = req.user?.id;
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      return res.status(404).json({ error: { code: "NOT_FOUND", message: "ব্যবহারকারী পাওয়া যায়নি" } });
+    }
+
+    let orders: any[] = [];
+    if (user.mobile) {
+      orders = await prisma.order.findMany({
+        where: { mobile: user.mobile },
+        include: { items: true },
+        orderBy: { created_at: "desc" },
+      });
+    }
+
+    const { password_hash: _, ...userProfile } = user;
+    return res.json({ user: userProfile, orders });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch("/auth/me", authMiddleware, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const userId = req.user?.id;
+    const payload = updateProfileSchema.parse(req.body);
+
+    const updateData: any = {};
+    if (payload.full_name !== undefined) updateData.full_name = payload.full_name;
+    if (payload.address !== undefined) updateData.address = payload.address;
+    if (payload.district !== undefined) updateData.district = payload.district;
+
+    if (payload.email !== undefined) {
+      if (payload.email) {
+        const existing = await prisma.user.findUnique({ where: { email: payload.email } });
+        if (existing && existing.id !== userId) {
+          return res.status(400).json({ error: { code: "EMAIL_EXISTS", message: "এই ইমেইল অন্য অ্যাকাউন্টে ব্যবহৃত হচ্ছে" } });
+        }
+      }
+      updateData.email = payload.email;
+    }
+
+    if (payload.mobile !== undefined) {
+      if (payload.mobile) {
+        const existing = await prisma.user.findUnique({ where: { mobile: payload.mobile } });
+        if (existing && existing.id !== userId) {
+          return res.status(400).json({ error: { code: "MOBILE_EXISTS", message: "এই মোবাইল নম্বর অন্য অ্যাকাউন্টে ব্যবহৃত হচ্ছে" } });
+        }
+      }
+      updateData.mobile = payload.mobile;
+    }
+
+    if (payload.password) {
+      updateData.password_hash = await bcryptjs.hash(payload.password, 10);
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+    });
+
+    let orders: any[] = [];
+    if (updatedUser.mobile) {
+      orders = await prisma.order.findMany({
+        where: { mobile: updatedUser.mobile },
+        include: { items: true },
+        orderBy: { created_at: "desc" },
+      });
+    }
+
+    const { password_hash: _, ...userProfile } = updatedUser;
+    return res.json({ user: userProfile, orders });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

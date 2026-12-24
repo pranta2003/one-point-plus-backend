@@ -8,6 +8,7 @@ let isConnected = false;
 if (redisUrl) {
   try {
     redisClient = new Redis(redisUrl, {
+      keyPrefix: "opp:",
       maxRetriesPerRequest: 1,
       connectTimeout: 5000,
       retryStrategy(times) {

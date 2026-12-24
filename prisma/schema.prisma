@@ -187,3 +187,45 @@ model ConsentLog {
   ip_hash    String?
   created_at DateTime @default(now())
 }
+
+enum SupportStatus {
+  open
+  replied
+  closed
+}
+
+model User {
+  id            String           @id @default(cuid())
+  email         String?          @unique
+  mobile        String?          @unique
+  password_hash String
+  full_name     String
+  address       String?
+  district      String?
+  support_msgs  SupportMessage[]
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+}
+
+model SupportMessage {
+  id             String        @id @default(cuid())
+  sender_name    String
+  sender_contact String
+  subject        String?
+  message        String
+  admin_reply    String?
+  status         SupportStatus @default(open)
+  user_id        String?
+  user           User?         @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+}
+
+model ChatLog {
+  id                   String   @id @default(cuid())
+  session_id           String
+  role                 String
+  content              String
+  blocked_by_guardrail Boolean  @default(false)
+  created_at           DateTime @default(now())
+}
