@@ -198,7 +198,9 @@ model User {
   id            String           @id @default(cuid())
   email         String?          @unique
   mobile        String?          @unique
-  password_hash String
+  firebase_uid  String?          @unique
+  auth_provider String           @default("local")
+  password_hash String?
   full_name     String
   address       String?
   district      String?

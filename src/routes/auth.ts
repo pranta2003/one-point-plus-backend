@@ -4,6 +4,7 @@ import { authMiddleware, AuthenticatedRequest } from "../middleware/auth";
 import bcryptjs from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
+import { verifyIdTokenIfConfigured } from "../lib/firebaseAdmin";
 
 const router = Router();
 
@@ -94,6 +95,10 @@ router.post("/auth/login", async (req, res, next) => {
 
     if (!user) {
       return res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "ব্যবহারকারী পাওয়া যায়নি বা ভুল তথ্য" } });
+    }
+
+    if (!user.password_hash) {
+      return res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "পাসওয়ার্ড অথবা ফাইব্রেস্ট ইডটিকে প্রমাণ করতে হবে" } });
     }
 
     const isPasswordValid = await bcryptjs.compare(payload.password, user.password_hash);
@@ -188,6 +193,67 @@ router.patch("/auth/me", authMiddleware, async (req: AuthenticatedRequest, res, 
 
     const { password_hash: _, ...userProfile } = updatedUser;
     return res.json({ user: userProfile, orders });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/auth/firebase", async (req, res, next) => {
+  try {
+    const { idToken } = req.body || {};
+    if (!idToken || typeof idToken !== "string") {
+      return res.status(400).json({ error: { code: "MISSING_ID_TOKEN", message: "idToken is required" } });
+    }
+
+    const verification = await verifyIdTokenIfConfigured(idToken);
+
+    if (verification.status === "not_configured") {
+      return res.status(503).json({
+        error: {
+          code: "FIREBASE_NOT_CONFIGURED",
+          message: "Firebase environment variables are not configured (FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_PROJECT_ID)",
+        },
+      });
+    }
+
+    if (verification.status !== "ok") {
+      return res.status(401).json({
+        error: { code: "INVALID_ID_TOKEN", message: "Invalid or expired Firebase ID token" },
+      });
+    }
+
+    const firebaseUid = verification.decoded.uid;
+    const email = verification.decoded.email || null;
+    const full_name = verification.decoded.name || email || firebaseUid;
+
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { firebase_uid: firebaseUid },
+          { email },
+        ],
+      },
+    });
+
+    if (!user) {
+      user = await prisma.user.create({
+        data: {
+          full_name,
+          email,
+          firebase_uid: firebaseUid,
+          auth_provider: "google",
+        },
+      });
+    }
+
+    const token = jwt.sign(
+      { id: user.id, email: user.email, mobile: user.mobile },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    const { password_hash: _, ...userProfile } = user;
+    return res.json({ token, user: userProfile });
   } catch (err) {
     next(err);
   }
