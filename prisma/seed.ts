@@ -1,52 +1,871 @@
 import { PrismaClient } from "@prisma/client";
-import { buildAngles } from "./src/routes/auth"; // no, remove
 
 const prisma = new PrismaClient();
 
-const PHOTO_POOL = {
-  hoodie: "https://images.unsplash.com/photo-1620799140188-3b2a02fd9a77?auto=format&fit=crop&w=800&q=80",
-  sweatshirt: "https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=800&q=80",
-  jacket: "https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=800&q=80",
-  sweater: "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80",
-  poloWhite: "https://images.pexels.com/photos/6454664/pexels-photo-6454664.jpeg?auto=compress&cs=tinysrgb&w=800",
-  poloGrey: "https://images.pexels.com/photos/33651005/pexels-photo-33651005/free-photo-of-young-man-leaning-on-car-in-urban-setting.jpeg?auto=compress&cs=tinysrgb&w=800",
-  tshirt: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=80",
-  formalShirt: "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80",
-  silkShirt: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80",
-  babyCotton: "https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?auto=format&fit=crop&w=800&q=80",
-  babySet: "https://images.unsplash.com/photo-1766918780916-228d10b071be?auto=format&fit=crop&w=800&q=80",
-  babyBasket: "https://images.unsplash.com/photo-1768693602418-260d828b878d?auto=format&fit=crop&w=800&q=80",
-  crewTee: "https://images.unsplash.com/photo-1503341504253-dff4815485f1?auto=format&fit=crop&w=800&q=80",
-  smartShirt: "https://images.unsplash.com/photo-1520975954732-35dd22299614?auto=format&fit=crop&w=800&q=80",
-  babyOnesie: "https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=800&q=80",
-  babyKnit: "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=800&q=80",
-  formalShirt: "https://images.unsplash.com/photo-1571746892571-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80",
-];
-
-function buildAngles(productId: string, label: string, primaryUrl: string) {
-  return [
-    { url: primaryUrl, alt_text: `${label} - Front View`, sort_order: 1, crop_position: "object-top", zoom_scale: 1.0 },
-    { url: primaryUrl, alt_text: `${label} - Fabric Texture Detail`, sort_order: 2, crop_position: "object-center", zoom_scale: 1.35 },
-    { url: primaryUrl, alt_text: `${label} - Collar & Neckline Detail`, sort_order: 3, crop_position: "object-top", zoom_scale: 1.25 },
-    { url: primaryUrl, alt_text: `${label} - Hem & Fit Detail`, sort_order: 4, crop_position: "object-bottom", zoom_scale: 1.2 },
-    { url: primaryUrl, alt_text: `${label} - Full Garment Look`, sort_order: 5, crop_position: "object-center", zoom_scale: 1.08 },
-  ];
+interface ProductSeed {
+  id: string;
+  slug: string;
+  name_bn: string;
+  name_en: string;
+  category_id: string;
+  fabric: string;
+  price_tk: number | null;
+  original_price_tk: number | null;
+  discount_percent: number | null;
+  description_bn: string;
+  description_en: string;
+  is_featured: boolean;
+  is_winter: boolean;
+  primaryUrl: string;
+  galleryUrls: string[];
+  variants: { colour: string; colour_hex: string; size: string }[];
 }
 
+const STANDARD_MENS_VARIANTS = [
+  { colour: "Black", colour_hex: "#111827", size: "M" },
+  { colour: "Black", colour_hex: "#111827", size: "L" },
+  { colour: "Black", colour_hex: "#111827", size: "XL" },
+  { colour: "Navy", colour_hex: "#1E3A8A", size: "M" },
+  { colour: "Navy", colour_hex: "#1E3A8A", size: "L" },
+  { colour: "Navy", colour_hex: "#1E3A8A", size: "XL" },
+  { colour: "White", colour_hex: "#F9FAFB", size: "M" },
+  { colour: "White", colour_hex: "#F9FAFB", size: "L" },
+];
+
+const STANDARD_BABY_VARIANTS = [
+  { colour: "Cream", colour_hex: "#FEF3C7", size: "0-6M" },
+  { colour: "Cream", colour_hex: "#FEF3C7", size: "6-12M" },
+  { colour: "Sky Blue", colour_hex: "#BAE6FD", size: "6-12M" },
+  { colour: "Sky Blue", colour_hex: "#BAE6FD", size: "12-18M" },
+  { colour: "Soft Pink", colour_hex: "#FBCFE8", size: "0-6M" },
+  { colour: "Soft Pink", colour_hex: "#FBCFE8", size: "12-18M" },
+];
+
+const PHOTO_POOL = {
+  // Polo primary (4)
+  poloPique: "https://images.unsplash.com/photo-1625910513413-c23b8bb81cba?auto=format&fit=crop&w=800&q=80",
+  poloLinen: "https://images.unsplash.com/photo-1625910513399-c9fcba54338c?auto=format&fit=crop&w=800&q=80",
+  poloNavy: "https://images.unsplash.com/photo-1586363129094-d7a38564fae1?auto=format&fit=crop&w=800&q=80",
+  poloHeritage: "https://images.unsplash.com/photo-1717127036020-83774f354008?auto=format&fit=crop&w=800&q=80",
+  // Polo gallery (4)
+  poloGal1: "https://images.unsplash.com/photo-1720514496268-44bb31c03815?auto=format&fit=crop&w=800&q=80",
+  poloGal2: "https://images.unsplash.com/photo-1720514496161-914011a9ee02?auto=format&fit=crop&w=800&q=80",
+  poloGal3: "https://images.unsplash.com/photo-1625910513394-ea511bed44ca?auto=format&fit=crop&w=800&q=80",
+  poloGal4: "https://images.unsplash.com/photo-1625910513520-bed0389ce32f?auto=format&fit=crop&w=800&q=80",
+
+  // T-shirt primary (4)
+  tshirtCasual: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=80",
+  tshirtCrew: "https://images.unsplash.com/photo-1581655353564-df123a1eb820?auto=format&fit=crop&w=800&q=80",
+  tshirtOversized: "https://images.unsplash.com/photo-1523381294911-8d3cead13475?auto=format&fit=crop&w=800&q=80",
+  tshirtBlack: "https://images.unsplash.com/photo-1627225925683-1da7021732ea?auto=format&fit=crop&w=800&q=80",
+  // T-shirt gallery (4)
+  tshirtGal1: "https://images.unsplash.com/photo-1503341504253-dff4815485f1?auto=format&fit=crop&w=800&q=80",
+  tshirtGal2: "https://images.unsplash.com/photo-1627225924765-552d49cf47ad?auto=format&fit=crop&w=800&q=80",
+  tshirtGal3: "https://images.unsplash.com/photo-1618354691438-25bc04584c23?auto=format&fit=crop&w=800&q=80",
+  tshirtGal4: "https://images.unsplash.com/photo-1574180566232-aaad1b5b8450?auto=format&fit=crop&w=800&q=80",
+
+  // Formal & Casual Shirt primary (5)
+  formalShirt: "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80",
+  silkShirt: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80",
+  smartShirt: "https://images.unsplash.com/photo-1520975954732-35dd22299614?auto=format&fit=crop&w=800&q=80",
+  oxfordShirt: "https://images.unsplash.com/photo-1602810316693-3667c854239a?auto=format&fit=crop&w=800&q=80",
+  stripedFormal: "https://images.unsplash.com/photo-1594938291221-94f18cbb5660?auto=format&fit=crop&w=800&q=80",
+  // Formal gallery (5)
+  formalGal1: "https://images.unsplash.com/photo-1621072156002-e2fccdc0b176?auto=format&fit=crop&w=800&q=80",
+  formalGal2: "https://images.unsplash.com/photo-1620012253295-c15cc3e65df4?auto=format&fit=crop&w=800&q=80",
+  formalGal3: "https://images.unsplash.com/photo-1603252110481-7ba873bf42ab?auto=format&fit=crop&w=800&q=80",
+  formalGal4: "https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=800&q=80",
+  formalGal5: "https://images.unsplash.com/photo-1642764873649-5c228ce3fe74?auto=format&fit=crop&w=800&q=80",
+
+  // Winter primary (7)
+  hoodie: "https://images.unsplash.com/photo-1620799140188-3b2a02fd9a77?auto=format&fit=crop&w=800&q=80",
+  jacket: "https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=800&q=80",
+  sweatshirt: "https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=800&q=80",
+  sweater: "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80",
+  zipHoodie: "https://images.unsplash.com/photo-1564557287817-3785e38ec1f5?auto=format&fit=crop&w=800&q=80",
+  denimJacket: "https://images.unsplash.com/photo-1611312449408-fcece27cdbb7?auto=format&fit=crop&w=800&q=80",
+  cableSweater: "https://images.unsplash.com/photo-1554568218-ffd1e72a2151?auto=format&fit=crop&w=800&q=80",
+  // Winter gallery (7)
+  winterGal1: "https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=800&q=80",
+  winterGal2: "https://images.unsplash.com/photo-1615397587950-3cbb55f95b77?auto=format&fit=crop&w=800&q=80",
+  winterGal3: "https://images.unsplash.com/photo-1611817757591-c3f345024273?auto=format&fit=crop&w=800&q=80",
+  winterGal4: "https://images.unsplash.com/photo-1548883354-94bcfe321cbb?auto=format&fit=crop&w=800&q=80",
+  winterGal5: "https://images.unsplash.com/photo-1675877879221-871aa9f7c314?auto=format&fit=crop&w=800&q=80",
+  winterGal6: "https://images.unsplash.com/photo-1642002693837-dd1e62d4b3d1?auto=format&fit=crop&w=800&q=80",
+  winterGal7: "https://images.unsplash.com/photo-1601049506376-8ca694a7e673?auto=format&fit=crop&w=800&q=80",
+
+  // Baby primary (10)
+  babyCotton: "https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?auto=format&fit=crop&w=800&q=80",
+  babyWinter: "https://images.unsplash.com/photo-1766918780916-228d10b071be?auto=format&fit=crop&w=800&q=80",
+  babyOnesie: "https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=800&q=80",
+  babyKnit: "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=800&q=80",
+  babyBasket: "https://images.unsplash.com/photo-1768693602418-260d828b878d?auto=format&fit=crop&w=800&q=80",
+  babyRomper: "https://images.unsplash.com/photo-1617331140180-e8262094733a?auto=format&fit=crop&w=800&q=80",
+  babyCardigan: "https://images.unsplash.com/photo-1703282581360-a3685b2d52ac?auto=format&fit=crop&w=800&q=80",
+  babyPrintedTee: "https://images.unsplash.com/photo-1569974641446-22542de88536?auto=format&fit=crop&w=800&q=80",
+  babyFleeceRomper: "https://images.unsplash.com/photo-1611883916374-ec1b3bef72a4?auto=format&fit=crop&w=800&q=80",
+  babyMuslinOnesie: "https://images.unsplash.com/photo-1622290291165-d341f1938b8a?auto=format&fit=crop&w=800&q=80",
+  // Baby gallery (10)
+  babyGal1: "https://images.unsplash.com/photo-1766918780914-5df4a5a98c44?auto=format&fit=crop&w=800&q=80",
+  babyGal2: "https://images.unsplash.com/photo-1605644235751-709c7254e3e3?auto=format&fit=crop&w=800&q=80",
+  babyGal3: "https://images.unsplash.com/photo-1636905206149-bc3217e6a198?auto=format&fit=crop&w=800&q=80",
+  babyGal4: "https://images.unsplash.com/photo-1734939205476-1039385aea9f?auto=format&fit=crop&w=800&q=80",
+  babyGal5: "https://images.unsplash.com/photo-1735416885799-62d9108b30f1?auto=format&fit=crop&w=800&q=80",
+  babyGal6: "https://images.unsplash.com/photo-1511852365831-4c1b2b2b1325?auto=format&fit=crop&w=800&q=80",
+  babyGal7: "https://images.unsplash.com/photo-1633007400830-61a6f6fcbc40?auto=format&fit=crop&w=800&q=80",
+  babyGal8: "https://images.unsplash.com/photo-1611884149911-1cde27a442fe?auto=format&fit=crop&w=800&q=80",
+  babyGal9: "https://images.unsplash.com/photo-1671614188104-ea935d5788b6?auto=format&fit=crop&w=800&q=80",
+  babyGal10: "https://images.unsplash.com/photo-1670087601486-1a5e976ae731?auto=format&fit=crop&w=800&q=80",
+};
+
 async function main() {
-  console.log("Seeding database...");
-  const prisma = new PrismaClient();
-  await prisma.$disconnect();
+  console.log("Seeding database with 30-product catalog...");
 
-  // Categories
-  const catWinter = await prisma.category.create({ data: { id: "cat-winter", slug: "winter-collection", name_bn: "উইন্টার কালেকশন", name_en: "Winter Collection", sort_order: 1, is_active: true, thumbnail_url: PHOTO_POOL.hoodie } });
-  const catPolo = await prisma.category.create({ data: { id: "cat-polo", slug: "polo-t-shirts", name_bn: "পোলো টি-শার্ট", name_en: "Polo T-Shirts", sort_order: 2, is_active: true, thumbnail_url: PHOTO_POOL.poloWhite } });
-  const catTshirt = await prisma.category.create({ data: { id: "cat-tshirt", slug: "t-shirts", name_bn: "ক্যাজুয়াল টি-শার্ট", name_en: "T-Shirts", sort_order: 3, is_active: true, thumbnail_url: PHOTO_POOL.tshirt } });
-  const catFormal = await prisma.category.create({ data: { id: "cat-formal", slug: "formal-shirts", name_bn: "ফর্মাল শার্ট", name_en: "Formal Shirts", sort_order: 4, is_active: true, thumbnail_url: PHOTO_POOL.formalShirt } });
-  const catBaby = await prisma.category.create({ data: { id: "cat-baby", slug: "babys-clothing", name_bn: "বেবি ক্লথিং", name_en: "Baby's Clothing", sort_order: 5, is_active: true, thumbnail_url: PHOTO_POOL.babyCotton } });
-
-  // Men's products (20)
-  const menProducts = [
-    { id: "prod-winter-hoodie", slug: "mens-winter-hoodie-fleece", name_bn: "মেনস উইন্টার ফ্লিস হুডি", name_en: "Men's Winter Hoodie (Fleece)", category_id: catWinter.id, fabric: "Fleece", price_tk: 950, original_price_tk: 1188, discount_percent: 20, description_bn: "...", is_featured: true, is_winter: true, primaryUrl: PHOTO_POOL.hoodie, variants: [...], images: {} },
+  const categories = [
+    { id: "cat-winter", slug: "winter-collection", name_bn: "উইন্টার কালেকশন", name_en: "Winter Collection", sort_order: 1, thumbnail_url: PHOTO_POOL.hoodie },
+    { id: "cat-polo", slug: "polo-t-shirts", name_bn: "পোলো টি-শার্ট", name_en: "Polo T-Shirts", sort_order: 2, thumbnail_url: PHOTO_POOL.poloPique },
+    { id: "cat-tshirt", slug: "t-shirts", name_bn: "ক্যাজুয়াল টি-শার্ট", name_en: "T-Shirts", sort_order: 3, thumbnail_url: PHOTO_POOL.tshirtCasual },
+    { id: "cat-formal", slug: "formal-shirts", name_bn: "ফর্মাল শার্ট", name_en: "Formal Shirts", sort_order: 4, thumbnail_url: PHOTO_POOL.formalShirt },
+    { id: "cat-baby", slug: "babys-clothing", name_bn: "বেবি ক্লথিং", name_en: "Baby's Clothing", sort_order: 5, thumbnail_url: PHOTO_POOL.babyCotton },
   ];
-  // Instead of inline, I'll just write the whole file below.
+
+  for (const cat of categories) {
+    await prisma.category.upsert({
+      where: { slug: cat.slug },
+      update: {
+        name_bn: cat.name_bn,
+        name_en: cat.name_en,
+        sort_order: cat.sort_order,
+        is_active: true,
+        thumbnail_url: cat.thumbnail_url,
+      },
+      create: {
+        id: cat.id,
+        slug: cat.slug,
+        name_bn: cat.name_bn,
+        name_en: cat.name_en,
+        sort_order: cat.sort_order,
+        is_active: true,
+        thumbnail_url: cat.thumbnail_url,
+      },
+    });
+  }
+
+  const products: ProductSeed[] = [
+    // ======================== MEN'S POLO T-SHIRTS (4) ========================
+    {
+      id: "prod-pique-polo",
+      slug: "mens-pique-polo-t-shirt",
+      name_bn: "মেনস পিকে পোলো টি-শার্ট",
+      name_en: "Men's Pique Polo T-Shirt",
+      category_id: "cat-polo",
+      fabric: "Pique",
+      price_tk: 650,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "সারা বছর আরামদায়ক ব্যবহারের জন্য ক্লাসিক পিকে উইভ পোলো টি-শার্ট। সুন্দর কলার শেপ ও নিখুঁত সেলাই।",
+      description_en: "Classic breathable pique weave polo t-shirt with crisp collar retention for everyday comfort.",
+      is_featured: true,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.poloPique,
+      galleryUrls: [PHOTO_POOL.poloGal1, PHOTO_POOL.poloGal2],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-linen-polo",
+      slug: "mens-linen-polo-t-shirt",
+      name_bn: "মেনস লিনেন পোলো টি-শার্ট",
+      name_en: "Men's Linen Polo T-Shirt",
+      category_id: "cat-polo",
+      fabric: "Linen",
+      price_tk: 650,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "হালকা ও বাতাস চলাচল উপযোগী লিনেন ব্লেন্ড পোলো টি-শার্ট। গরম আবহাওয়ায় দীর্ঘক্ষণ পরার জন্য আদর্শ।",
+      description_en: "Lightweight breathable linen blend polo t-shirt crafted for warm-weather comfort.",
+      is_featured: true,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.poloLinen,
+      galleryUrls: [PHOTO_POOL.poloGal2, PHOTO_POOL.poloGal3],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-classic-navy-polo",
+      slug: "mens-classic-navy-polo",
+      name_bn: "মেনস ক্লাসিক নেভি পোলো",
+      name_en: "Men's Classic Navy Polo",
+      category_id: "cat-polo",
+      fabric: "Pique",
+      price_tk: 680,
+      original_price_tk: 800,
+      discount_percent: 15,
+      description_bn: "অফিস ও ক্যাজুয়াল উভয় পরিবেশের জন্য উপযোগী স্মার্ট ফিট ক্লাসিক পিকে পোলো।",
+      description_en: "Tailored smart-fit classic pique polo suited for office Fridays and weekend outings.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.poloNavy,
+      galleryUrls: [PHOTO_POOL.poloGal3, PHOTO_POOL.poloGal4],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-heritage-striped-polo",
+      slug: "mens-heritage-striped-polo",
+      name_bn: "মেনস হেরিটেজ স্ট্রাইপড পোলো",
+      name_en: "Men's Heritage Striped Polo",
+      category_id: "cat-polo",
+      fabric: "Cotton",
+      price_tk: 720,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "সফট কটন নিট কাপড়ে তৈরি মার্জিত এমব্রয়ডারি ডিটেইলসহ হেরিটেজ পোলো টি-শার্ট।",
+      description_en: "Soft cotton knit polo featuring subtle chest detailing and a structured collar.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.poloHeritage,
+      galleryUrls: [PHOTO_POOL.poloGal4, PHOTO_POOL.poloGal1],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+
+    // ======================== MEN'S T-SHIRTS (4) ========================
+    {
+      id: "prod-casual-tshirt",
+      slug: "mens-casual-premium-t-shirt",
+      name_bn: "মেনস ক্যাজুয়াল প্রিমিয়াম টি-শার্ট",
+      name_en: "Men's Casual Premium T-Shirt",
+      category_id: "cat-tshirt",
+      fabric: "Cotton",
+      price_tk: 600,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "প্রতিদিনের ব্যবহারের জন্য নরম খাঁটি কটন কাপড়ের প্রিমিয়াম ক্যাজুয়াল টি-শার্ট।",
+      description_en: "Soft pure combed cotton casual t-shirt built for daily wear and lasting shape.",
+      is_featured: true,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.tshirtCasual,
+      galleryUrls: [PHOTO_POOL.tshirtGal1, PHOTO_POOL.tshirtGal2],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-classic-crew-tee",
+      slug: "mens-classic-crew-neck-t-shirt",
+      name_bn: "মেনস ক্লাসিক ক্রু-নেক টি-শার্ট",
+      name_en: "Men's Classic Crew Neck T-Shirt",
+      category_id: "cat-tshirt",
+      fabric: "Cotton",
+      price_tk: 550,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "সহজ ও পরিচ্ছন্ন কাটের ক্লাসিক ক্রু-নেক কটন টি-শার্ট। জিন্স বা চিনোসের সাথে মানানসই।",
+      description_en: "Clean-cut classic crew-neck cotton tee that pairs effortlessly with jeans or chinos.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.tshirtCrew,
+      galleryUrls: [PHOTO_POOL.tshirtGal2, PHOTO_POOL.tshirtGal3],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-oversized-tee",
+      slug: "mens-oversized-drop-shoulder-tee",
+      name_bn: "মেনস ওভারসাইজড ড্রপ-শোল্ডার টি-শার্ট",
+      name_en: "Men's Oversized Drop-Shoulder Tee",
+      category_id: "cat-tshirt",
+      fabric: "Cotton",
+      price_tk: 680,
+      original_price_tk: 800,
+      discount_percent: 15,
+      description_bn: "ট্রেন্ডি রিল্যাক্সড ফিট ও হেভি-জিএসএম কটন কাপড়ের ওভারসাইজড ড্রপ-শোল্ডার টি-শার্ট।",
+      description_en: "Heavyweight GSM cotton oversized drop-shoulder t-shirt with a modern relaxed drape.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.tshirtOversized,
+      galleryUrls: [PHOTO_POOL.tshirtGal3, PHOTO_POOL.tshirtGal4],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-essential-black-tee",
+      slug: "mens-essential-black-crew-tee",
+      name_bn: "মেনস এসেনশিয়াল ব্ল্যাক ক্রু-নেক টি-শার্ট",
+      name_en: "Men's Essential Black Crew Tee",
+      category_id: "cat-tshirt",
+      fabric: "Cotton",
+      price_tk: 580,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "রঙ টেকসই ও আরামদায়ক কটন জার্সি কাপড়ের এসেনশিয়াল ব্ল্যাক ক্রু-নেক টি-শার্ট।",
+      description_en: "Fade-resistant combed cotton jersey crew-neck tee in essential jet black.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.tshirtBlack,
+      galleryUrls: [PHOTO_POOL.tshirtGal4, PHOTO_POOL.tshirtGal1],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+
+    // ======================== MEN'S FORMAL & CASUAL SHIRTS (5) ========================
+    {
+      id: "prod-formal-shirt",
+      slug: "mens-premium-formal-shirt",
+      name_bn: "মেনস প্রিমিয়াম ফর্মাল শার্ট",
+      name_en: "Men's Premium Formal Shirt",
+      category_id: "cat-formal",
+      fabric: "Cotton",
+      price_tk: 1250,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "অফিস ও মিটিংয়ের জন্য নিখুঁত টেইলার্ড ফিট প্রিমিয়াম কটন ফর্মাল শার্ট।",
+      description_en: "Crisp tailored-fit premium cotton formal shirt engineered for all-day office polish.",
+      is_featured: true,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.formalShirt,
+      galleryUrls: [PHOTO_POOL.formalGal1, PHOTO_POOL.formalGal2],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-silk-shirt",
+      slug: "mens-silk-party-shirt",
+      name_bn: "মেনস সিল্ক পার্টি শার্ট",
+      name_en: "Men's Silk Party Shirt",
+      category_id: "cat-formal",
+      fabric: "Silk",
+      price_tk: null,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "দাওয়াত ও বিশেষ অনুষ্ঠানের জন্য মসৃণ ও প্রিমিয়াম শাইনযুক্ত সিল্ক পার্টি শার্ট।",
+      description_en: "Lustrous smooth silk-blend party shirt tailored for evening celebrations and festive wear.",
+      is_featured: true,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.silkShirt,
+      galleryUrls: [PHOTO_POOL.formalGal2, PHOTO_POOL.formalGal3],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-smart-casual-shirt",
+      slug: "mens-smart-casual-shirt",
+      name_bn: "মেনস স্মার্ট ক্যাজুয়াল শার্ট",
+      name_en: "Men's Smart Casual Shirt",
+      category_id: "cat-formal",
+      fabric: "Cotton",
+      price_tk: 1150,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "অফিস থেকে সন্ধ্যার আড্ডা—সব জায়গায় মানানসই স্মার্ট ক্যাজুয়াল কটন শার্ট।",
+      description_en: "Versatile smart-casual cotton shirt designed to transition smoothly from work to dinner.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.smartShirt,
+      galleryUrls: [PHOTO_POOL.formalGal3, PHOTO_POOL.formalGal4],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-oxford-shirt",
+      slug: "mens-oxford-button-down-shirt",
+      name_bn: "মেনস অক্সফোর্ড বাটন-ডাউন শার্ট",
+      name_en: "Men's Oxford Button-Down Shirt",
+      category_id: "cat-formal",
+      fabric: "Cotton",
+      price_tk: 1350,
+      original_price_tk: 1550,
+      discount_percent: 13,
+      description_bn: "টেক্সচার্ড অক্সফোর্ড কটন কাপড়ের ক্লাসিক বাটন-ডাউন শার্ট। দীর্ঘস্থায়ী ও আরামদায়ক।",
+      description_en: "Structured Oxford cotton weave button-down shirt with timeless collar roll.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.oxfordShirt,
+      galleryUrls: [PHOTO_POOL.formalGal4, PHOTO_POOL.formalGal5],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-striped-poplin-shirt",
+      slug: "mens-striped-poplin-formal-shirt",
+      name_bn: "মেনস স্ট্রাইপড পপলিন ফর্মাল শার্ট",
+      name_en: "Men's Striped Poplin Formal Shirt",
+      category_id: "cat-formal",
+      fabric: "Cotton",
+      price_tk: 1290,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "ফাইন স্ট্রাইপ প্যাটার্ন ও হালকা পপলিন কটন কাপড়ে তৈরি মার্জিত ফর্মাল শার্ট।",
+      description_en: "Fine-striped poplin cotton formal shirt offering a sharp executive silhouette.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.stripedFormal,
+      galleryUrls: [PHOTO_POOL.formalGal5, PHOTO_POOL.formalGal1],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+
+    // ======================== MEN'S WINTER COLLECTION (7) ========================
+    {
+      id: "prod-winter-hoodie",
+      slug: "mens-winter-hoodie-fleece",
+      name_bn: "মেনস উইন্টার ফ্লিস হুডি",
+      name_en: "Men's Winter Fleece Hoodie",
+      category_id: "cat-winter",
+      fabric: "Fleece",
+      price_tk: 950,
+      original_price_tk: 1188,
+      discount_percent: 20,
+      description_bn: "শীতের ঠান্ডা বাতাস আটকাতে ভেতরে নরম ব্রাশড ফ্লিস লাইনিং দেওয়া মেনস উইন্টার হুডি।",
+      description_en: "Warm brushed-fleece winter hoodie with double-lined hood and ribbed cuffs.",
+      is_featured: true,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.hoodie,
+      galleryUrls: [PHOTO_POOL.winterGal1, PHOTO_POOL.winterGal2],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-winter-jacket",
+      slug: "mens-winter-jacket",
+      name_bn: "মেনস উইন্টার জ্যাকেট",
+      name_en: "Men's Winter Jacket",
+      category_id: "cat-winter",
+      fabric: "Blend",
+      price_tk: 1850,
+      original_price_tk: 2200,
+      discount_percent: 16,
+      description_bn: "হিমেল বাতাস ও হালকা শীতের জন্য টেকসই উইন্ড-রেজিস্ট্যান্ট মেনস উইন্টার জ্যাকেট।",
+      description_en: "Insulated wind-resistant winter jacket with clean zip closure and utility pockets.",
+      is_featured: true,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.jacket,
+      galleryUrls: [PHOTO_POOL.winterGal4, PHOTO_POOL.winterGal5],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-winter-sweatshirt",
+      slug: "mens-winter-sweatshirt",
+      name_bn: "মেনস উইন্টার সোয়েটশার্ট",
+      name_en: "Men's Winter Sweatshirt",
+      category_id: "cat-winter",
+      fabric: "Fleece",
+      price_tk: 850,
+      original_price_tk: 1050,
+      discount_percent: 19,
+      description_bn: "আরামদায়ক ক্রু-নেক কাটের সফট ফ্লিস উইন্টার সোয়েটশার্ট। লেয়ারিংয়ের জন্য দারুণ।",
+      description_en: "Soft fleece crew-neck winter sweatshirt ideal for everyday layering.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.sweatshirt,
+      galleryUrls: [PHOTO_POOL.winterGal2, PHOTO_POOL.winterGal3],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-wool-sweater",
+      slug: "mens-wool-sweater",
+      name_bn: "মেনস উল সোয়েটার",
+      name_en: "Men's Wool Sweater",
+      category_id: "cat-winter",
+      fabric: "Wool",
+      price_tk: 1350,
+      original_price_tk: 1650,
+      discount_percent: 18,
+      description_bn: "নরম উল-ব্লেন্ড নিট কাপড়ের উষ্ণ ও অভিজাত মেনস উইন্টার সোয়েটার।",
+      description_en: "Warm wool-blend knit sweater offering refined winter comfort without bulk.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.sweater,
+      galleryUrls: [PHOTO_POOL.winterGal6, PHOTO_POOL.winterGal7],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-zip-hoodie",
+      slug: "mens-zip-up-fleece-hoodie",
+      name_bn: "মেনস জিপ-আপ ফ্লিস হুডি",
+      name_en: "Men's Zip-Up Fleece Hoodie",
+      category_id: "cat-winter",
+      fabric: "Fleece",
+      price_tk: 1050,
+      original_price_tk: 1280,
+      discount_percent: 18,
+      description_bn: "ফুল-জিপ ডিজাইন ও ভারী ফ্লিস কাপড়ের আরামদায়ক উইন্টার হুডি।",
+      description_en: "Full-zip heavyweight fleece hoodie with side welt pockets and metal zipper.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.zipHoodie,
+      galleryUrls: [PHOTO_POOL.winterGal3, PHOTO_POOL.winterGal1],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-denim-jacket",
+      slug: "mens-denim-trucker-jacket",
+      name_bn: "মেনস ডেনিম ট্র্যাকার জ্যাকেট",
+      name_en: "Men's Denim Trucker Jacket",
+      category_id: "cat-winter",
+      fabric: "Cotton",
+      price_tk: 1950,
+      original_price_tk: 2350,
+      discount_percent: 17,
+      description_bn: "ক্লাসিক ব্লু ওয়াশ ডেনিম কাপড়ের স্টাইলিশ ও টেকসই ট্র্যাকার জ্যাকেট।",
+      description_en: "Classic washed cotton denim trucker jacket with button-flap chest pockets.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.denimJacket,
+      galleryUrls: [PHOTO_POOL.winterGal5, PHOTO_POOL.winterGal4],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+    {
+      id: "prod-cable-sweater",
+      slug: "mens-cable-knit-crew-sweater",
+      name_bn: "মেনস কেবল-নিট ক্রু সোয়েটার",
+      name_en: "Men's Cable-Knit Crew Sweater",
+      category_id: "cat-winter",
+      fabric: "Wool",
+      price_tk: 1450,
+      original_price_tk: 1750,
+      discount_percent: 17,
+      description_bn: "চমৎকার টেক্সচার্ড কেবল-নিট বুননের প্রিমিয়াম উষ্ণ ক্রু-নেক সোয়েটার।",
+      description_en: "Textured cable-knit wool-blend crew sweater crafted for crisp winter days.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.cableSweater,
+      galleryUrls: [PHOTO_POOL.winterGal7, PHOTO_POOL.winterGal6],
+      variants: STANDARD_MENS_VARIANTS,
+    },
+
+    // ======================== BABY'S CLOTHING (10) ========================
+    {
+      id: "prod-baby-cotton-set",
+      slug: "baby-soft-cotton-everyday-set",
+      name_bn: "বেবি সফট কটন এভরিডে সেট",
+      name_en: "Baby's Soft Cotton Everyday Set",
+      category_id: "cat-baby",
+      fabric: "Cotton",
+      price_tk: 750,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "শিশুর কোমল ত্বকের জন্য ১০০% নরম কটন কাপড়ে তৈরি আরামদায়ক এভরিডে সেট।",
+      description_en: "Ultra-soft breathable pure cotton everyday two-piece set gentle on baby skin.",
+      is_featured: true,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.babyCotton,
+      galleryUrls: [PHOTO_POOL.babyGal1, PHOTO_POOL.babyGal2],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-winter-fleece",
+      slug: "baby-winter-fleece-set",
+      name_bn: "বেবি উইন্টার ফ্লিস সেট",
+      name_en: "Baby's Winter Fleece Set",
+      category_id: "cat-baby",
+      fabric: "Fleece",
+      price_tk: 920,
+      original_price_tk: 1100,
+      discount_percent: 16,
+      description_bn: "শীতের দিনে সোনামণির উষ্ণতা নিশ্চিত করতে নরম ফ্লিস কাপড়ের উইন্টার সেট।",
+      description_en: "Cozy plush fleece winter outfit set designed to keep infants warm and snug.",
+      is_featured: true,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.babyWinter,
+      galleryUrls: [PHOTO_POOL.babyGal2, PHOTO_POOL.babyGal3],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-onesie-set",
+      slug: "baby-everyday-onesie-set",
+      name_bn: "বেবি এভরিডে ওয়ানসি সেট",
+      name_en: "Baby's Everyday Onesie Set",
+      category_id: "cat-baby",
+      fabric: "Cotton",
+      price_tk: 680,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "সহজ স্ন্যাপ-বাটন ও নরম কটন কাপড়ের আরামদায়ক বেবি ওয়ানসি সেট।",
+      description_en: "Convenient snap-closure cotton onesie set built for easy dressing and all-day play.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.babyOnesie,
+      galleryUrls: [PHOTO_POOL.babyGal3, PHOTO_POOL.babyGal4],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-knit-set",
+      slug: "baby-soft-knit-set",
+      name_bn: "বেবি সফট নিট সেট",
+      name_en: "Baby's Soft Knit Set",
+      category_id: "cat-baby",
+      fabric: "Wool",
+      price_tk: 890,
+      original_price_tk: 1050,
+      discount_percent: 15,
+      description_bn: "হালকা ও আরামদায়ক নিট বুননের মিষ্টি ডিজাইনের বেবি উইন্টার নিট সেট।",
+      description_en: "Delicate soft-knit sweater and trouser set for cozy comfort in cool weather.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.babyKnit,
+      galleryUrls: [PHOTO_POOL.babyGal4, PHOTO_POOL.babyGal5],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-gift-set",
+      slug: "baby-gift-basket-set",
+      name_bn: "বেবি গিফট বাস্কেট সেট",
+      name_en: "Baby's Gift Basket Set",
+      category_id: "cat-baby",
+      fabric: "Cotton",
+      price_tk: 1450,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "নবজাতককে উপহার দেওয়ার জন্য চমৎকার প্যাকেজিংয়ে সাজানো কমপ্লিট কটন গিফট সেট।",
+      description_en: "Curated newborn cotton essentials gift basket ideal for baby showers and welcomes.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.babyBasket,
+      galleryUrls: [PHOTO_POOL.babyGal5, PHOTO_POOL.babyGal6],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-romper",
+      slug: "baby-buttoned-cotton-romper",
+      name_bn: "বেবি বাটনড কটন রম্পার",
+      name_en: "Baby's Buttoned Cotton Romper",
+      category_id: "cat-baby",
+      fabric: "Cotton",
+      price_tk: 650,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "সামনে সুন্দর কাঠের বাটন ও নরম কটন কাপড়ে তৈরি আরামদায়ক বেবি রম্পার।",
+      description_en: "Breathable cotton romper with front button placket and relaxed leg openings.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.babyRomper,
+      galleryUrls: [PHOTO_POOL.babyGal6, PHOTO_POOL.babyGal7],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-cardigan",
+      slug: "baby-cozy-cardigan-set",
+      name_bn: "বেবি কোজি কার্ডিগান সেট",
+      name_en: "Baby's Cozy Cardigan Set",
+      category_id: "cat-baby",
+      fabric: "Wool",
+      price_tk: 980,
+      original_price_tk: 1150,
+      discount_percent: 15,
+      description_bn: "শীতের সন্ধ্যায় পরার জন্য নরম নিটেড কার্ডিগান ও ম্যাচিং প্যান্ট সেট।",
+      description_en: "Warm knitted cardigan and matching bottoms designed for gentle winter layering.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.babyCardigan,
+      galleryUrls: [PHOTO_POOL.babyGal7, PHOTO_POOL.babyGal8],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-printed-tee",
+      slug: "baby-printed-cotton-tee-set",
+      name_bn: "বেবি প্রিন্টেড কটন টি-শার্ট সেট",
+      name_en: "Baby's Printed Cotton Tee Set",
+      category_id: "cat-baby",
+      fabric: "Cotton",
+      price_tk: 620,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "রঙিন ও মিষ্টি প্রিন্টের নরম কটন টি-শার্ট ও শর্টস সেট।",
+      description_en: "Playful printed soft cotton t-shirt set crafted for active toddlers and infants.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.babyPrintedTee,
+      galleryUrls: [PHOTO_POOL.babyGal8, PHOTO_POOL.babyGal9],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-fleece-romper",
+      slug: "baby-hooded-fleece-romper",
+      name_bn: "বেবি হুডেড ফ্লিস রম্পার",
+      name_en: "Baby's Hooded Fleece Romper",
+      category_id: "cat-baby",
+      fabric: "Fleece",
+      price_tk: 850,
+      original_price_tk: 990,
+      discount_percent: 14,
+      description_bn: "হুডসহ নরম ও উষ্ণ ফ্লিস রম্পার যা শীতে শিশুকে সুরক্ষিত রাখে।",
+      description_en: "Snug hooded fleece romper keeping babies warm from head to toe on chilly days.",
+      is_featured: false,
+      is_winter: true,
+      primaryUrl: PHOTO_POOL.babyFleeceRomper,
+      galleryUrls: [PHOTO_POOL.babyGal9, PHOTO_POOL.babyGal10],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+    {
+      id: "prod-baby-muslin-onesie",
+      slug: "baby-organic-muslin-onesie",
+      name_bn: "বেবি অর্গানিক মসলিন ওয়ানসি",
+      name_en: "Baby's Organic Muslin Onesie",
+      category_id: "cat-baby",
+      fabric: "Cotton",
+      price_tk: 590,
+      original_price_tk: null,
+      discount_percent: null,
+      description_bn: "অতিরিক্ত বাতাস চলাচল উপযোগী ও হালকা অর্গানিক কটন মসলিন ওয়ানসি।",
+      description_en: "Featherlight organic cotton muslin onesie for maximum breathability in warm weather.",
+      is_featured: false,
+      is_winter: false,
+      primaryUrl: PHOTO_POOL.babyMuslinOnesie,
+      galleryUrls: [PHOTO_POOL.babyGal10, PHOTO_POOL.babyGal1],
+      variants: STANDARD_BABY_VARIANTS,
+    },
+  ];
+
+  // Validate uniqueness of primary images before writing
+  const primarySet = new Set(products.map((p) => p.primaryUrl));
+  if (primarySet.size !== products.length) {
+    throw new Error(`Duplicate primary image detected: ${products.length} products vs ${primarySet.size} unique URLs`);
+  }
+
+  // Upsert all 30 products
+  for (const p of products) {
+    const upserted = await prisma.product.upsert({
+      where: { slug: p.slug },
+      update: {
+        name_bn: p.name_bn,
+        name_en: p.name_en,
+        category_id: p.category_id,
+        fabric: p.fabric,
+        price_tk: p.price_tk,
+        original_price_tk: p.original_price_tk,
+        discount_percent: p.discount_percent,
+        description_bn: p.description_bn,
+        description_en: p.description_en,
+        is_featured: p.is_featured,
+        is_winter: p.is_winter,
+        is_active: true,
+      },
+      create: {
+        id: p.id,
+        slug: p.slug,
+        name_bn: p.name_bn,
+        name_en: p.name_en,
+        category_id: p.category_id,
+        fabric: p.fabric,
+        price_tk: p.price_tk,
+        original_price_tk: p.original_price_tk,
+        discount_percent: p.discount_percent,
+        description_bn: p.description_bn,
+        description_en: p.description_en,
+        is_featured: p.is_featured,
+        is_winter: p.is_winter,
+        is_active: true,
+      },
+    });
+
+    // Replace images and variants for this product cleanly
+    await prisma.productImage.deleteMany({ where: { product_id: upserted.id } });
+    await prisma.variant.deleteMany({ where: { product_id: upserted.id } });
+
+    const allImageUrls = [p.primaryUrl, ...p.galleryUrls];
+    await prisma.productImage.createMany({
+      data: allImageUrls.map((url, idx) => ({
+        product_id: upserted.id,
+        url,
+        alt_text: `${p.name_en} - View ${idx + 1}`,
+        sort_order: idx + 1,
+        crop_position: "object-center",
+        zoom_scale: 1.0,
+      })),
+    });
+
+    await prisma.variant.createMany({
+      data: p.variants.map((v) => ({
+        product_id: upserted.id,
+        colour: v.colour,
+        colour_hex: v.colour_hex,
+        size: v.size,
+        stock: null,
+      })),
+    });
+  }
+
+  // Deactivate any extra/stale products not in the 30-product catalog (never hard-delete OrderItem-linked rows)
+  const activeSlugs = products.map((p) => p.slug);
+  const deactivated = await prisma.product.updateMany({
+    where: { slug: { notIn: activeSlugs } },
+    data: { is_active: false },
+  });
+  console.log(`Upserted ${products.length} products; deactivated ${deactivated.count} stale products.`);
+
+  // Posts
+  const postsData = [
+    {
+      id: "post-silk-party",
+      slug: "silk-fabric-party-look",
+      title_bn: "সিল্ক ফ্যাব্রিক: নরম, মসৃণ ও পার্টি লুকের সেরা পছন্দ",
+      title_en: "Silk Fabric: Soft, Smooth & Party Look",
+      body_bn: "উৎসব, দাওয়াত কিংবা সন্ধ্যার অনুষ্ঠানে একটু আলাদা এবং মার্জিত লুক চাইলে সিল্ক শার্টের বিকল্প নেই।\n\nসিল্ক কাপড়ে থাকে প্রাকৃতিক হালকা শাইন এবং মসৃণ টেক্সচার, যা গায়ে পরলে আরাম দেয় এবং দেখতে প্রিমিয়াম লাগে।",
+      type: "review" as const,
+      fabric_tag: "Silk",
+      season_tag: "Occasion",
+      cover_image_url: PHOTO_POOL.silkShirt,
+    },
+    {
+      id: "post-linen-pique",
+      slug: "linen-and-pique-polo-fabric",
+      title_bn: "জেনে নিন লিনেন এবং পিকে পোলো ফ্যাব্রিকের পার্থক্য",
+      title_en: "Know Your Linen & Pique Polo Fabric",
+      body_bn: "পিকে ফ্যাব্রিকে থাকে ছোট ছোট ডটেড উইভ টেক্সচার, যা সারাবছর পরার জন্য উপযোগী। অন্যদিকে লিনেন পোলো তুলনামূলক হালকা ও বাতাস চলাচল উপযোগী।",
+      type: "review" as const,
+      fabric_tag: "Pique",
+      season_tag: "All Year",
+      cover_image_url: PHOTO_POOL.poloPique,
+    },
+    {
+      id: "post-cotton-everyday",
+      slug: "cotton-everyday-comfort",
+      title_bn: "কটন ফ্যাব্রিক: প্রতিদিনের আরামদায়ক ব্যবহারের জন্য",
+      title_en: "Cotton Fabric: Soft, Breathable Everyday Comfort",
+      body_bn: "প্রতিদিনের অফিস, আড্ডা কিংবা ভ্রমণে সবচেয়ে নির্ভরযোগ্য কাপড় হলো খাঁটি কটন। এটি নরম এবং ঘাম শুষে নেয়।",
+      type: "review" as const,
+      fabric_tag: "Cotton",
+      season_tag: "All Year",
+      cover_image_url: PHOTO_POOL.tshirtCasual,
+    },
+    {
+      id: "post-why-one-point-plus",
+      slug: "why-buy-from-one-point-plus",
+      title_bn: "কেন One Point Plus থেকে কিনবেন? আমাদের নিশ্চয়তা",
+      title_en: "Why Buy From One Point Plus",
+      body_bn: "ভালো মানের পোশাক, সঠিক দামে, নিশ্চিন্তে কেনাকাটা। সারা দেশে ক্যাশ অন ডেলিভারি সুবিধা: ঢাকার ভিতরে ৮০ টাকা, ঢাকার বাইরে ১২০ টাকা।",
+      type: "marketing" as const,
+      fabric_tag: null,
+      season_tag: "All Year",
+      cover_image_url: PHOTO_POOL.formalShirt,
+    },
+  ];
+
+  for (const post of postsData) {
+    await prisma.post.upsert({
+      where: { slug: post.slug },
+      update: post,
+      create: post,
+    });
+  }
+
+  // Site Settings
+  const settingsData = [
+    { key: "brand_name", value: "One Point Plus" },
+    { key: "facebook_page_id", value: "1571746892679063" },
+    { key: "facebook_page_url", value: "https://www.facebook.com/profile.php?id=1571746892679063" },
+    { key: "delivery_inside_dhaka_tk", value: "80" },
+    { key: "delivery_outside_dhaka_tk", value: "120" },
+    { key: "announcement_bar_bn", value: "সারা দেশে ক্যাশ অন ডেলিভারি · ঢাকার ভিতরে ৮০ টাকা · বাইরে ১২০ টাকা" },
+    { key: "active_season", value: "winter" },
+    { key: "contact_phone", value: "" },
+    { key: "whatsapp_number", value: "" },
+    { key: "shop_address", value: "" },
+  ];
+
+  for (const setting of settingsData) {
+    await prisma.siteSetting.upsert({
+      where: { key: setting.key },
+      update: { value: setting.value },
+      create: setting,
+    });
+  }
+
+  console.log("Database seeded successfully with 30 active products!");
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
