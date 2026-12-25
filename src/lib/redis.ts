@@ -1,5 +1,6 @@
 import Redis from "ioredis";
 
+const KEY_PREFIX = "opp:";
 const redisUrl = process.env.REDIS_URL;
 
 let redisClient: Redis | null = null;
@@ -8,7 +9,7 @@ let isConnected = false;
 if (redisUrl) {
   try {
     redisClient = new Redis(redisUrl, {
-      keyPrefix: "opp:",
+      keyPrefix: KEY_PREFIX,
       maxRetriesPerRequest: 1,
       connectTimeout: 5000,
       retryStrategy(times) {
@@ -69,7 +70,11 @@ export async function clearCachePattern(pattern: string): Promise<void> {
   try {
     const keys = await redisClient.keys(pattern);
     if (keys.length > 0) {
-      await redisClient.del(...keys);
+      // ioredis returns full keys with keyPrefix, but del() prepends keyPrefix again.
+      const unprefixed = keys.map((k) =>
+        k.startsWith(KEY_PREFIX) ? k.slice(KEY_PREFIX.length) : k
+      );
+      await redisClient.del(...unprefixed);
     }
   } catch (err) {
     // ignore
