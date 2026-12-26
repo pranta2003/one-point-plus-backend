@@ -25,7 +25,9 @@ async function main() {
 
   await prisma.storeSetting.upsert({
     where: { id: "default" },
-    update: {},
+    update: {
+      support_phone: "01793725875",
+    },
     create: {
       id: "default",
       delivery_inside_dhaka: insideDhaka,
@@ -35,7 +37,7 @@ async function main() {
         "Christmas & Winter Offer — Up to 40% Off · Shop Special Offers",
       announcement_bn:
         "ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড় · এখনই দেখুন",
-      support_phone: map["contact_phone"] || null,
+      support_phone: map["contact_phone"] || "01793725875",
       support_email: null,
       default_low_stock: 5,
     },
