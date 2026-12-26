@@ -137,12 +137,24 @@ router.post("/orders", async (req, res, next) => {
 
       const total_tk = subtotal_tk + delivery_charge_tk;
 
-      // 3. Generate unique order code
-      const count = await tx.order.count();
-      let order_code = `OPP-${1001 + count}`;
-      const existingCode = await tx.order.findUnique({ where: { order_code } });
-      if (existingCode) {
-        order_code = `OPP-${1001 + count}-${Date.now().toString().slice(-4)}`;
+      // 3. Generate unique monotonic order code (safe against deletions & concurrency)
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1001001)`;
+      const existingCodes = await tx.order.findMany({
+        select: { order_code: true },
+      });
+      let maxNum = 1000;
+      for (const row of existingCodes) {
+        const match = /^OPP-(\d+)$/.exec(row.order_code);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (num > maxNum) maxNum = num;
+        }
+      }
+      let nextNum = maxNum + 1;
+      let order_code = `OPP-${nextNum}`;
+      while (await tx.order.findUnique({ where: { order_code } })) {
+        nextNum += 1;
+        order_code = `OPP-${nextNum}`;
       }
 
       // 4. Determine initial payment status
