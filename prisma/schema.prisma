@@ -324,8 +324,8 @@ model StoreSetting {
   delivery_inside_dhaka  Int      @default(80)
   delivery_outside_dhaka Int      @default(120)
   cod_enabled            Boolean  @default(true)
-  announcement_en        String   @default("Cash on Delivery nationwide · Inside Dhaka 80 Tk · Outside Dhaka 120 Tk")
-  announcement_bn        String   @default("সারা দেশে ক্যাশ অন ডেলিভারি · ঢাকার ভিতরে ৮০ টাকা · বাইরে ১২০ টাকা")
+  announcement_en        String   @default("Christmas & Winter Offer — Up to 40% Off · Shop Special Offers")
+  announcement_bn        String   @default("ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড় · এখনই দেখুন")
   support_phone          String?
   support_email          String?
   default_low_stock      Int      @default(5)

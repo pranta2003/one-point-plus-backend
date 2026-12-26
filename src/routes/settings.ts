@@ -21,9 +21,9 @@ export async function getStoreSettingsRow() {
         delivery_outside_dhaka: 120,
         cod_enabled: true,
         announcement_en:
-          "Cash on Delivery nationwide · Inside Dhaka 80 Tk · Outside Dhaka 120 Tk",
+          "Christmas & Winter Offer — Up to 40% Off · Shop Special Offers",
         announcement_bn:
-          "সারা দেশে ক্যাশ অন ডেলিভারি · ঢাকার ভিতরে ৮০ টাকা · বাইরে ১২০ টাকা",
+          "ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড় · এখনই দেখুন",
         default_low_stock: 5,
       },
     });
