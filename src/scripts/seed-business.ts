@@ -34,9 +34,9 @@ async function main() {
       delivery_outside_dhaka: outsideDhaka,
       cod_enabled: true,
       announcement_en:
-        "Christmas & Winter Offer — Up to 40% Off · Shop Special Offers",
+        "Christmas & Winter Offer — Up to 40% Off",
       announcement_bn:
-        "ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড় · এখনই দেখুন",
+        "ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড়",
       support_phone: map["contact_phone"] || "01793725875",
       support_email: null,
       default_low_stock: 5,
