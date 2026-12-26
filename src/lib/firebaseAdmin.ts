@@ -27,7 +27,7 @@ export { disabled as firebaseAdminDisabled };
 export const firebaseAuth = app ? getAuth(app) : null;
 
 export type FirebaseIdTokenVerificationResult =
-  | { status: "ok"; decoded: { uid: string; email?: string; name?: string } }
+  | { status: "ok"; decoded: { uid: string; email?: string; name?: string; picture?: string } }
   | { status: "not_configured" }
   | { status: "invalid" };
 
@@ -37,7 +37,15 @@ export async function verifyIdTokenIfConfigured(token: string): Promise<Firebase
   }
   try {
     const decoded = await getAuth(app).verifyIdToken(token);
-    return { status: "ok", decoded: { uid: decoded.uid, email: decoded.email ?? undefined, name: decoded.name ?? undefined } };
+    return {
+      status: "ok",
+      decoded: {
+        uid: decoded.uid,
+        email: decoded.email ?? undefined,
+        name: decoded.name ?? undefined,
+        picture: decoded.picture ?? undefined,
+      },
+    };
   } catch {
     return { status: "invalid" };
   }

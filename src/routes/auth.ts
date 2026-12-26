@@ -5,6 +5,7 @@ import bcryptjs from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { verifyIdTokenIfConfigured } from "../lib/firebaseAdmin";
+import { validateAvatarUrl } from "../lib/avatar";
 
 const router = Router();
 
@@ -32,6 +33,7 @@ const updateProfileSchema = z.object({
   address: z.string().optional().nullable(),
   district: z.string().optional().nullable(),
   password: z.string().min(6).optional(),
+  avatar_url: z.union([z.string(), z.null()]).optional(),
 });
 
 const JWT_SECRET = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
@@ -177,9 +179,43 @@ router.patch("/auth/me", authMiddleware, async (req: AuthenticatedRequest, res, 
       updateData.password_hash = await bcryptjs.hash(payload.password, 10);
     }
 
+    if (payload.avatar_url !== undefined) {
+      const avatarCheck = validateAvatarUrl(payload.avatar_url);
+      if (!avatarCheck.ok) {
+        return res.status(avatarCheck.statusCode).json({
+          error: { code: avatarCheck.code, message: avatarCheck.message },
+        });
+      }
+      updateData.avatar_url = avatarCheck.value;
+    }
+
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: updateData,
+    });
+
+    let orders: any[] = [];
+    if (updatedUser.mobile) {
+      orders = await prisma.order.findMany({
+        where: { mobile: updatedUser.mobile },
+        include: { items: true },
+        orderBy: { created_at: "desc" },
+      });
+    }
+
+    const { password_hash: _, ...userProfile } = updatedUser;
+    return res.json({ user: userProfile, orders });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete("/auth/me/avatar", authMiddleware, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const userId = req.user?.id;
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: { avatar_url: null },
     });
 
     let orders: any[] = [];
@@ -225,6 +261,9 @@ router.post("/auth/firebase", async (req, res, next) => {
     const firebaseUid = verification.decoded.uid;
     const email = verification.decoded.email || null;
     const full_name = verification.decoded.name || email || firebaseUid;
+    const rawPicture = verification.decoded.picture;
+    const pictureCheck = rawPicture ? validateAvatarUrl(rawPicture) : null;
+    const googlePicture = pictureCheck && pictureCheck.ok ? pictureCheck.value : null;
 
     let user = await prisma.user.findFirst({
       where: {
@@ -242,7 +281,13 @@ router.post("/auth/firebase", async (req, res, next) => {
           email,
           firebase_uid: firebaseUid,
           auth_provider: "google",
+          avatar_url: googlePicture,
         },
+      });
+    } else if (!user.avatar_url && googlePicture) {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { avatar_url: googlePicture },
       });
     }
 
