@@ -224,6 +224,7 @@ model User {
   full_name     String
   address       String?
   district      String?
+  avatar_url    String?          @db.Text
   support_msgs  SupportMessage[]
   cart_sessions CartSession[]
   created_at    DateTime         @default(now())
