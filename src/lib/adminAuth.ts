@@ -1,0 +1,179 @@
+import crypto from "crypto";
+import jwt from "jsonwebtoken";
+import { Request, Response, NextFunction } from "express";
+import { AdminRole, Prisma } from "@prisma/client";
+import { prisma } from "../db";
+
+export interface AdminPrincipal {
+  id: string | null;
+  username: string;
+  display_name: string;
+  role: AdminRole;
+}
+
+export interface AdminAuthenticatedRequest extends Request {
+  admin?: AdminPrincipal;
+}
+
+export function getAdminJwtSecret(): string {
+  if (process.env.ADMIN_JWT_SECRET && process.env.ADMIN_JWT_SECRET.trim().length > 0) {
+    return process.env.ADMIN_JWT_SECRET.trim();
+  }
+  const baseSecret = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
+  return crypto.createHash("sha256").update(`${baseSecret}:opp-admin-v1`).digest("hex");
+}
+
+export function signAdminToken(admin: {
+  id: string;
+  username: string;
+  role: AdminRole;
+}): string {
+  return jwt.sign(
+    {
+      scope: "opp_admin",
+      sub: admin.id,
+      username: admin.username,
+      role: admin.role,
+    },
+    getAdminJwtSecret(),
+    { expiresIn: "12h" }
+  );
+}
+
+export function getClientIp(req: Request): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0].trim();
+  }
+  return req.ip || req.socket?.remoteAddress || "unknown";
+}
+
+export async function logAdminAudit(params: {
+  admin_user_id?: string | null;
+  admin_username: string;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  summary: string;
+  before_json?: Prisma.InputJsonValue | null;
+  after_json?: Prisma.InputJsonValue | null;
+  ip_address?: string | null;
+}) {
+  try {
+    await prisma.adminAuditLog.create({
+      data: {
+        admin_user_id: params.admin_user_id ?? null,
+        admin_username: params.admin_username,
+        action: params.action,
+        entity_type: params.entity_type,
+        entity_id: params.entity_id ?? null,
+        summary: params.summary,
+        before_json: params.before_json ?? Prisma.JsonNull,
+        after_json: params.after_json ?? Prisma.JsonNull,
+        ip_address: params.ip_address ?? null,
+      },
+    });
+  } catch (err) {
+    console.error("Failed to write AdminAuditLog:", err);
+  }
+}
+
+export async function requireAdmin(
+  req: AdminAuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    // Optional legacy x-admin-key ONLY when explicitly enabled
+    if (process.env.ALLOW_LEGACY_ADMIN_KEY === "true") {
+      const adminKeyHeader = req.headers["x-admin-key"];
+      const expectedKey = process.env.ADMIN_API_KEY;
+      if (
+        expectedKey &&
+        typeof adminKeyHeader === "string" &&
+        adminKeyHeader.length > 0 &&
+        adminKeyHeader === expectedKey
+      ) {
+        req.admin = {
+          id: null,
+          username: "legacy-admin-key",
+          display_name: "Legacy Admin Key",
+          role: "OWNER",
+        };
+        return next();
+      }
+    }
+
+    const authHeader = req.headers["authorization"];
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Admin authentication required",
+        },
+      });
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token) {
+      return res.status(401).json({
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Admin token missing",
+        },
+      });
+    }
+
+    let decoded: any;
+    try {
+      decoded = jwt.verify(token, getAdminJwtSecret());
+    } catch {
+      return res.status(401).json({
+        error: {
+          code: "INVALID_ADMIN_TOKEN",
+          message: "Invalid or expired admin token",
+        },
+      });
+    }
+
+    if (!decoded || decoded.scope !== "opp_admin" || !decoded.sub) {
+      return res.status(401).json({
+        error: {
+          code: "INVALID_ADMIN_SCOPE",
+          message: "Invalid admin token scope",
+        },
+      });
+    }
+
+    const adminUser = await prisma.adminUser.findUnique({
+      where: { id: String(decoded.sub) },
+      select: {
+        id: true,
+        username: true,
+        display_name: true,
+        role: true,
+        is_active: true,
+      },
+    });
+
+    if (!adminUser || !adminUser.is_active) {
+      return res.status(401).json({
+        error: {
+          code: "ADMIN_DISABLED",
+          message: "Admin account is inactive or not found",
+        },
+      });
+    }
+
+    req.admin = {
+      id: adminUser.id,
+      username: adminUser.username,
+      display_name: adminUser.display_name,
+      role: adminUser.role,
+    };
+
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}

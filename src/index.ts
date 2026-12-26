@@ -19,6 +19,13 @@ import analyticsRouter from "./routes/analytics";
 import authRouter from "./routes/auth";
 import messagesRouter from "./routes/messages";
 import chatRouter from "./routes/chat";
+import cartRouter from "./routes/cart";
+import adminAuthRouter from "./routes/adminAuth";
+import adminOverviewRouter from "./routes/adminOverview";
+import adminOrdersRouter from "./routes/adminOrders";
+import adminProductsRouter from "./routes/adminProducts";
+import adminCrmRouter from "./routes/adminCrm";
+import adminOperationsRouter from "./routes/adminOperations";
 import { errorHandler } from "./middleware/errorHandler";
 import { generalLimiter, writeLimiter, adminLimiter, badBotFilter, requestSanitizer } from "./middleware/security";
 
@@ -61,7 +68,7 @@ app.use(requestSanitizer);
 
 // Rate Limiters
 app.use(generalLimiter);
-app.use("/admin", adminLimiter);
+app.use(["/admin", "/api/admin"], adminLimiter);
 app.use(["/orders", "/api/orders", "/subscribers", "/api/subscribers", "/analytics/consent", "/api/analytics/consent"], writeLimiter);
 
 // Mount routers under both root and /api for maximum compatibility
@@ -78,6 +85,13 @@ const routers = [
   authRouter,
   messagesRouter,
   chatRouter,
+  cartRouter,
+  adminAuthRouter,
+  adminOverviewRouter,
+  adminOrdersRouter,
+  adminProductsRouter,
+  adminCrmRouter,
+  adminOperationsRouter,
 ];
 
 for (const router of routers) {

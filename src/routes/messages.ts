@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../db";
 import { authMiddleware, AuthenticatedRequest } from "../middleware/auth";
-import { adminAuthMiddleware } from "../middleware/admin";
 import { z } from "zod";
 
 const router = Router();
@@ -12,11 +11,6 @@ const createMessageSchema = z.object({
   subject: z.string().optional().nullable(),
   message: z.string().min(2, "মেসেজ লিখুন"),
   user_id: z.string().optional().nullable(),
-});
-
-const adminReplySchema = z.object({
-  admin_reply: z.string().min(1, "রিপ্লাই লিখুন"),
-  status: z.enum(["open", "replied", "closed"]).optional(),
 });
 
 router.post("/messages", async (req, res, next) => {
@@ -58,44 +52,6 @@ router.get("/messages/my", authMiddleware, async (req: AuthenticatedRequest, res
     });
 
     return res.json(messages);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get("/admin/messages", adminAuthMiddleware, async (req, res, next) => {
-  try {
-    const { status } = req.query;
-    const where: any = {};
-    if (status) {
-      where.status = status;
-    }
-
-    const messages = await prisma.supportMessage.findMany({
-      where,
-      orderBy: { created_at: "desc" },
-    });
-
-    return res.json(messages);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.patch("/admin/messages/:id/reply", adminAuthMiddleware, async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const payload = adminReplySchema.parse(req.body);
-
-    const updated = await prisma.supportMessage.update({
-      where: { id },
-      data: {
-        admin_reply: payload.admin_reply,
-        status: payload.status || "replied",
-      },
-    });
-
-    return res.json(updated);
   } catch (err) {
     next(err);
   }

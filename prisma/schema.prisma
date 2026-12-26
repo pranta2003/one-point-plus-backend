@@ -18,11 +18,15 @@ enum PaymentMethod {
   bkash
   nagad
   rocket
+  bank
 }
 
 enum PaymentStatus {
+  unpaid
   pending
   paid
+  partial
+  refunded
   failed
   cancelled
   verification_pending
@@ -30,10 +34,19 @@ enum PaymentStatus {
 
 enum OrderStatus {
   new
+  pending
   confirmed
+  packed
   shipped
   delivered
   cancelled
+  returned
+}
+
+enum AdminRole {
+  OWNER
+  MANAGER
+  SUPPORT
 }
 
 enum PostType {
@@ -79,6 +92,7 @@ model Product {
   is_active          Boolean        @default(true)
   images             ProductImage[]
   variants           Variant[]
+  product_variants   ProductVariant[]
   order_items        OrderItem[]
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
@@ -119,13 +133,19 @@ model Order {
   delivery_charge_tk     Int
   total_tk               Int
   has_inbox_priced_items Boolean        @default(false)
-  payment_method         PaymentMethod
-  payment_status         PaymentStatus  @default(pending)
+  payment_method         PaymentMethod  @default(cod)
+  payment_status         PaymentStatus  @default(unpaid)
   transaction_id         String?        // tran_id
   sender_mobile          String?        // mfs_sender_number
   mfs_trx_id             String?
   status                 OrderStatus    @default(new)
   notes                  String?
+  courier_name           String?
+  tracking_code          String?
+  quoted_subtotal        Int?
+  quote_note             String?
+  internal_note          String?
+  status_updated_at      DateTime?
   items                  OrderItem[]
   created_at             DateTime       @default(now())
   updated_at             DateTime       @updatedAt
@@ -205,6 +225,7 @@ model User {
   address       String?
   district      String?
   support_msgs  SupportMessage[]
+  cart_sessions CartSession[]
   created_at    DateTime         @default(now())
   updated_at    DateTime         @updatedAt
 }
@@ -230,4 +251,82 @@ model ChatLog {
   content              String
   blocked_by_guardrail Boolean  @default(false)
   created_at           DateTime @default(now())
+}
+
+model AdminUser {
+  id              String          @id @default(cuid())
+  username        String          @unique
+  display_name    String
+  password_hash   String
+  role            AdminRole       @default(OWNER)
+  is_active       Boolean         @default(true)
+  failed_attempts Int             @default(0)
+  locked_until    DateTime?
+  last_login_at   DateTime?
+  last_login_ip   String?
+  audit_logs      AdminAuditLog[]
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+}
+
+model AdminAuditLog {
+  id             String     @id @default(cuid())
+  admin_user_id  String?
+  admin_user     AdminUser? @relation(fields: [admin_user_id], references: [id], onDelete: SetNull)
+  admin_username String
+  action         String
+  entity_type    String
+  entity_id      String?
+  summary        String
+  before_json    Json?
+  after_json     Json?
+  ip_address     String?
+  created_at     DateTime   @default(now())
+
+  @@index([action])
+  @@index([entity_type, entity_id])
+  @@index([created_at])
+}
+
+model ProductVariant {
+  id                  String   @id @default(cuid())
+  product_id          String
+  product             Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  size                String
+  sku                 String?  @unique
+  stock_qty           Int      @default(20)
+  low_stock_threshold Int      @default(5)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  @@unique([product_id, size])
+}
+
+model CartSession {
+  id                 String   @id @default(cuid())
+  session_id         String   @unique
+  user_id            String?
+  user               User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  customer_name      String?
+  customer_contact   String?
+  items_json         Json
+  item_count         Int      @default(0)
+  subtotal           Int      @default(0)
+  converted_order_id String?
+  last_active_at     DateTime @default(now())
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+}
+
+model StoreSetting {
+  id                     String   @id @default("default")
+  delivery_inside_dhaka  Int      @default(80)
+  delivery_outside_dhaka Int      @default(120)
+  cod_enabled            Boolean  @default(true)
+  announcement_en        String   @default("Cash on Delivery nationwide · Inside Dhaka 80 Tk · Outside Dhaka 120 Tk")
+  announcement_bn        String   @default("সারা দেশে ক্যাশ অন ডেলিভারি · ঢাকার ভিতরে ৮০ টাকা · বাইরে ১২০ টাকা")
+  support_phone          String?
+  support_email          String?
+  default_low_stock      Int      @default(5)
+  updated_at             DateTime @updatedAt
 }

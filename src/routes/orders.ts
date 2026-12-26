@@ -1,109 +1,164 @@
 import { Router } from "express";
-import { prisma } from "../db";
-import { adminAuthMiddleware } from "../middleware/admin";
+import { PaymentStatus } from "@prisma/client";
 import { z } from "zod";
+import { prisma } from "../db";
 
 const router = Router();
 
 const orderItemSchema = z.object({
-  product_id: z.string(),
-  colour: z.string(),
-  size: z.string(),
-  qty: z.number().int().min(1),
+  product_id: z.string().min(1),
+  colour: z.string().default("Default"),
+  size: z.string().min(1),
+  qty: z.number().int().min(1).max(99),
 });
 
 const createOrderSchema = z.object({
   customer_name: z.string().min(2, "নাম লিখুন"),
-  mobile: z.string().regex(/^01[3-9]\d{8}$/, "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 01712345678)"),
+  mobile: z
+    .string()
+    .regex(/^01[3-9]\d{8}$/, "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 01712345678)"),
   address: z.string().min(3, "সঠিক ঠিকানা দিন"),
   district: z.string().min(2, "জেলা সিলেক্ট করুন"),
   delivery_zone: z.enum(["inside_dhaka", "outside_dhaka"]),
-  payment_method: z.enum(["cod", "sslcommerz", "bkash", "nagad", "rocket"]),
+  payment_method: z.enum(["cod", "sslcommerz", "bkash", "nagad", "rocket", "bank"]),
   mfs_sender_number: z.string().nullable().optional(),
   mfs_trx_id: z.string().nullable().optional(),
   tran_id: z.string().nullable().optional(),
   items: z.array(orderItemSchema).min(1, "কার্টে কোনো পণ্য নেই"),
   note: z.string().optional(),
+  cart_session_id: z.string().optional().nullable(),
 });
+
+class OrderTransactionError extends Error {
+  statusCode: number;
+  code: string;
+  constructor(statusCode: number, code: string, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
 
 router.post("/orders", async (req, res, next) => {
   try {
     const payload = createOrderSchema.parse(req.body);
 
-    // 1. Fetch delivery charges from settings
-    const settingsRows = await prisma.siteSetting.findMany();
-    const settingsMap: Record<string, string> = {};
-    settingsRows.forEach((r) => {
-      settingsMap[r.key] = r.value;
-    });
-
-    const insideDhakaCharge = Number(settingsMap["delivery_inside_dhaka_tk"] || 80);
-    const outsideDhakaCharge = Number(settingsMap["delivery_outside_dhaka_tk"] || 120);
-
-    const delivery_charge_tk = payload.delivery_zone === "inside_dhaka" ? insideDhakaCharge : outsideDhakaCharge;
-
-    // 2. Validate products and compute subtotal server-side (never trust client)
-    let subtotal_tk = 0;
-    let has_inbox_priced_items = false;
-
-    const validatedItemsData: Array<{
-      product_id: string;
-      product_name_bn: string;
-      product_name_en: string;
-      colour: string;
-      size: string;
-      qty: number;
-      unit_price_tk: number | null;
-    }> = [];
-
-    for (const item of payload.items) {
-      const product = await prisma.product.findUnique({
-        where: { id: item.product_id },
+    const order = await prisma.$transaction(async (tx) => {
+      // 1. Fetch live StoreSetting inside transaction
+      const storeSetting = await tx.storeSetting.findUnique({
+        where: { id: "default" },
       });
 
-      if (!product) {
-        return res.status(400).json({
-          error: {
-            code: "PRODUCT_NOT_FOUND",
-            message: `পণ্য পাওয়া যায়নি: ${item.product_id}`,
+      if (payload.payment_method === "cod" && storeSetting && !storeSetting.cod_enabled) {
+        throw new OrderTransactionError(
+          400,
+          "COD_DISABLED",
+          "Cash on Delivery is currently disabled"
+        );
+      }
+
+      const insideDhakaCharge = storeSetting?.delivery_inside_dhaka ?? 80;
+      const outsideDhakaCharge = storeSetting?.delivery_outside_dhaka ?? 120;
+      const delivery_charge_tk =
+        payload.delivery_zone === "inside_dhaka" ? insideDhakaCharge : outsideDhakaCharge;
+
+      // 2. Validate products, compute subtotal server-side, and decrement ProductVariant stock
+      let subtotal_tk = 0;
+      let has_inbox_priced_items = false;
+
+      const validatedItemsData: Array<{
+        product_id: string;
+        product_name_bn: string;
+        product_name_en: string;
+        colour: string;
+        size: string;
+        qty: number;
+        unit_price_tk: number | null;
+      }> = [];
+
+      for (const item of payload.items) {
+        const product = await tx.product.findUnique({
+          where: { id: item.product_id },
+        });
+
+        if (!product || !product.is_active) {
+          throw new OrderTransactionError(
+            400,
+            "PRODUCT_NOT_FOUND",
+            `পণ্য পাওয়া যায়নি: ${item.product_id}`
+          );
+        }
+
+        const variant = await tx.productVariant.findUnique({
+          where: {
+            product_id_size: {
+              product_id: product.id,
+              size: item.size,
+            },
           },
+        });
+
+        if (variant) {
+          if (variant.stock_qty < item.qty) {
+            throw new OrderTransactionError(
+              400,
+              "INSUFFICIENT_STOCK",
+              `${product.name_en} (${item.size}) স্টকে পর্যাপ্ত নেই (অবশিষ্ট: ${variant.stock_qty})`
+            );
+          }
+
+          await tx.productVariant.update({
+            where: { id: variant.id },
+            data: { stock_qty: { decrement: item.qty } },
+          });
+        }
+
+        const unitPrice =
+          typeof product.price_tk === "number" && Number.isFinite(product.price_tk)
+            ? product.price_tk
+            : null;
+
+        if (unitPrice === null) {
+          has_inbox_priced_items = true;
+        } else {
+          subtotal_tk += unitPrice * item.qty;
+        }
+
+        validatedItemsData.push({
+          product_id: product.id,
+          product_name_bn: product.name_bn,
+          product_name_en: product.name_en,
+          colour: item.colour,
+          size: item.size,
+          qty: item.qty,
+          unit_price_tk: unitPrice,
         });
       }
 
-      const unitPrice = product.price_tk;
-      if (unitPrice === null || unitPrice === undefined) {
-        has_inbox_priced_items = true;
-      } else {
-        subtotal_tk += unitPrice * item.qty;
+      const total_tk = subtotal_tk + delivery_charge_tk;
+
+      // 3. Generate unique order code
+      const count = await tx.order.count();
+      let order_code = `OPP-${1001 + count}`;
+      const existingCode = await tx.order.findUnique({ where: { order_code } });
+      if (existingCode) {
+        order_code = `OPP-${1001 + count}-${Date.now().toString().slice(-4)}`;
       }
 
-      validatedItemsData.push({
-        product_id: product.id,
-        product_name_bn: product.name_bn,
-        product_name_en: product.name_en,
-        colour: item.colour,
-        size: item.size,
-        qty: item.qty,
-        unit_price_tk: unitPrice,
-      });
-    }
+      // 4. Determine initial payment status
+      let payment_status: PaymentStatus = "unpaid";
+      if (payload.payment_method === "sslcommerz") {
+        payment_status = "pending";
+      } else if (
+        payload.payment_method === "bkash" ||
+        payload.payment_method === "nagad" ||
+        payload.payment_method === "rocket" ||
+        payload.payment_method === "bank"
+      ) {
+        payment_status = "verification_pending";
+      }
 
-    const total_tk = subtotal_tk + delivery_charge_tk;
-
-    // 3. Generate unique order code (e.g. OPP-2026-XXXX or OPP-100X)
-    const count = await prisma.order.count();
-    const order_code = `OPP-${1001 + count}`;
-
-    // 4. Determine initial payment status
-    let payment_status: any = "pending";
-    if (payload.payment_method === "sslcommerz") {
-      payment_status = "pending";
-    } else if (payload.payment_method === "bkash" || payload.payment_method === "nagad" || payload.payment_method === "rocket") {
-      payment_status = "verification_pending";
-    }
-
-    // 5. Execute transaction
-    const order = await prisma.$transaction(async (tx) => {
+      // 5. Create order
       const newOrder = await tx.order.create({
         data: {
           order_code,
@@ -122,6 +177,7 @@ router.post("/orders", async (req, res, next) => {
           sender_mobile: payload.mfs_sender_number || null,
           mfs_trx_id: payload.mfs_trx_id || null,
           status: "new",
+          status_updated_at: new Date(),
           notes: payload.note || null,
           items: {
             create: validatedItemsData.map((vi) => ({
@@ -140,12 +196,28 @@ router.post("/orders", async (req, res, next) => {
         },
       });
 
+      // 6. Link CartSession if cart_session_id supplied
+      if (payload.cart_session_id) {
+        await tx.cartSession.updateMany({
+          where: { session_id: payload.cart_session_id },
+          data: {
+            converted_order_id: newOrder.id,
+            last_active_at: new Date(),
+          },
+        });
+      }
+
       return newOrder;
     });
 
     return res.status(201).json(order);
-  } catch (err) {
-    next(err);
+  } catch (err: any) {
+    if (err instanceof OrderTransactionError) {
+      return res.status(err.statusCode).json({
+        error: { code: err.code, message: err.message },
+      });
+    }
+    return next(err);
   }
 });
 
@@ -175,48 +247,7 @@ router.get("/orders/:code", async (req, res, next) => {
 
     return res.json(order);
   } catch (err) {
-    next(err);
-  }
-});
-
-// Admin Order Routes
-router.get("/admin/orders", adminAuthMiddleware, async (req, res, next) => {
-  try {
-    const { status } = req.query;
-    const where: any = {};
-    if (status) {
-      where.status = String(status);
-    }
-
-    const orders = await prisma.order.findMany({
-      where,
-      include: { items: true },
-      orderBy: { created_at: "desc" },
-    });
-
-    return res.json(orders);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.patch("/admin/orders/:id/status", adminAuthMiddleware, async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const { status, payment_status } = req.body;
-
-    const updated = await prisma.order.update({
-      where: { id },
-      data: {
-        status: status ? status : undefined,
-        payment_status: payment_status ? payment_status : undefined,
-      },
-      include: { items: true },
-    });
-
-    return res.json(updated);
-  } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 

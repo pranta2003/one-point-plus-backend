@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { prisma } from "../db";
-import { adminAuthMiddleware } from "../middleware/admin";
 import { z } from "zod";
 
 const router = Router();
@@ -45,17 +44,6 @@ router.post("/subscribers", async (req, res, next) => {
     });
 
     return res.json({ ok: true, subscribed: true });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get("/admin/subscribers", adminAuthMiddleware, async (req, res, next) => {
-  try {
-    const subscribers = await prisma.subscriber.findMany({
-      orderBy: { created_at: "desc" },
-    });
-    return res.json(subscribers);
   } catch (err) {
     next(err);
   }

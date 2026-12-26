@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../db";
-import { adminAuthMiddleware } from "../middleware/admin";
+import { requireAdmin } from "../lib/adminAuth";
 import { z } from "zod";
 import crypto from "crypto";
 
@@ -40,7 +40,7 @@ router.post("/analytics/consent", async (req, res, next) => {
   }
 });
 
-router.get("/admin/analytics/consent", adminAuthMiddleware, async (req, res, next) => {
+router.get("/admin/analytics/consent", requireAdmin, async (req, res, next) => {
   try {
     const [total, analyticsCount, marketingCount, recentLogs] = await Promise.all([
       prisma.consentLog.count(),
