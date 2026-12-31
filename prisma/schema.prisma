@@ -124,6 +124,8 @@ model Variant {
 model Order {
   id                     String         @id @default(uuid())
   order_code             String         @unique // e.g. OPP-1001
+  user_id                String?
+  user                   User?          @relation(fields: [user_id], references: [id], onDelete: SetNull)
   customer_name          String
   mobile                 String
   address                String
@@ -149,6 +151,8 @@ model Order {
   items                  OrderItem[]
   created_at             DateTime       @default(now())
   updated_at             DateTime       @updatedAt
+
+  @@index([user_id])
 }
 
 model OrderItem {
@@ -227,6 +231,7 @@ model User {
   avatar_url    String?          @db.Text
   support_msgs  SupportMessage[]
   cart_sessions CartSession[]
+  orders        Order[]
   created_at    DateTime         @default(now())
   updated_at    DateTime         @updatedAt
 }

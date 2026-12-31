@@ -1,9 +1,41 @@
-import { Router } from "express";
+import { Router, Request, Response, NextFunction } from "express";
 import { PaymentStatus } from "@prisma/client";
+import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { prisma } from "../db";
+import { authMiddleware, AuthenticatedRequest } from "../middleware/auth";
 
 const router = Router();
+
+function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers["authorization"];
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({
+      error: "Authentication required to place an order",
+    });
+  }
+  const token = authHeader.substring(7);
+  const secret = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
+  try {
+    const decoded = jwt.verify(token, secret) as any;
+    const userId = decoded.id || decoded.userId;
+    if (!userId) {
+      return res.status(401).json({
+        error: "Authentication required to place an order",
+      });
+    }
+    req.user = {
+      id: userId,
+      email: decoded.email,
+      mobile: decoded.mobile,
+    };
+    return next();
+  } catch {
+    return res.status(401).json({
+      error: "Authentication required to place an order",
+    });
+  }
+}
 
 const orderItemSchema = z.object({
   product_id: z.string().min(1),
@@ -39,8 +71,14 @@ class OrderTransactionError extends Error {
   }
 }
 
-router.post("/orders", async (req, res, next) => {
+router.post("/orders", requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({
+        error: "Authentication required to place an order",
+      });
+    }
     const payload = createOrderSchema.parse(req.body);
 
     const order = await prisma.$transaction(async (tx) => {
@@ -174,6 +212,7 @@ router.post("/orders", async (req, res, next) => {
       const newOrder = await tx.order.create({
         data: {
           order_code,
+          user_id: userId,
           customer_name: payload.customer_name,
           mobile: payload.mobile,
           address: payload.address,
@@ -229,6 +268,37 @@ router.post("/orders", async (req, res, next) => {
         error: { code: err.code, message: err.message },
       });
     }
+    return next(err);
+  }
+});
+
+router.get("/orders/my", authMiddleware, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({
+        error: { code: "UNAUTHORIZED", message: "Authentication required" },
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { mobile: true },
+    });
+
+    const orClauses: any[] = [{ user_id: userId }];
+    if (user?.mobile) {
+      orClauses.push({ mobile: user.mobile });
+    }
+
+    const orders = await prisma.order.findMany({
+      where: { OR: orClauses },
+      include: { items: true },
+      orderBy: { created_at: "desc" },
+    });
+
+    return res.json(orders);
+  } catch (err) {
     return next(err);
   }
 });
