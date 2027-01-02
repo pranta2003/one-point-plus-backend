@@ -73,11 +73,17 @@ export function verifyAdminMfaToken(
 }
 
 export function getClientIp(req: Request): string {
+  // With app.set("trust proxy", 1), req.ip safely extracts the real client IP
+  // from the trusted reverse proxy hop rather than trusting spoofable leftmost X-Forwarded-For values.
+  if (req.ip && req.ip.trim()) {
+    return req.ip.trim();
+  }
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded.trim()) {
-    return forwarded.split(",")[0].trim();
+    const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
   }
-  return req.ip || req.socket?.remoteAddress || "unknown";
+  return req.socket?.remoteAddress || "unknown";
 }
 
 export async function logAdminAudit(params: {

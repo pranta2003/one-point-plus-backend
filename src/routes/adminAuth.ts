@@ -793,6 +793,64 @@ router.post(
   }
 );
 
+const clearLockoutSchema = z.object({
+  email: z.string().trim().max(200).optional(),
+  ip: z.string().trim().max(100).optional(),
+  clearCurrentIp: z.boolean().optional(),
+});
+
+router.post(
+  "/admin/auth/lockout/clear",
+  requireAdmin,
+  async (req: AdminAuthenticatedRequest, res, next) => {
+    try {
+      if (req.admin?.role !== "OWNER") {
+        return res.status(403).json({
+          error: {
+            code: "FORBIDDEN",
+            message: "Only OWNER admins can clear brute-force lockouts",
+          },
+        });
+      }
+
+      const payload = clearLockoutSchema.parse(req.body || {});
+      const targetIp = payload.clearCurrentIp ? getClientIp(req) : payload.ip || "";
+      const targetEmail = payload.email?.trim().toLowerCase() || undefined;
+
+      if (!targetIp && !targetEmail) {
+        return res.status(400).json({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Provide email, ip, or clearCurrentIp: true",
+          },
+        });
+      }
+
+      await clearAdminLoginFailures(targetIp || "none", targetEmail);
+
+      if (targetEmail) {
+        await prisma.adminUser.updateMany({
+          where: { username: { equals: targetEmail, mode: "insensitive" } },
+          data: { failed_attempts: 0, locked_until: null },
+        });
+      }
+
+      await logAdminAudit({
+        admin_user_id: req.admin.id ?? null,
+        admin_username: req.admin.username,
+        action: "ADMIN_LOCKOUT_CLEARED",
+        entity_type: "AdminUser",
+        summary: `Cleared admin login lockout (email=${targetEmail || "-"}, ip=${targetIp ? "specified" : "-"})`,
+        ip_address: getClientIp(req),
+      });
+
+      return res.json({ ok: true });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 router.post("/admin/auth/logout", requireAdmin, async (req: AdminAuthenticatedRequest, res, next) => {
   try {
     await logAdminAudit({
