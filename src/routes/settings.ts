@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { getCacheWithMeta, setCache, delCache } from "../lib/redis";
 import {
   requireAdmin,
+  requireOwner,
   AdminAuthenticatedRequest,
   getClientIp,
   logAdminAudit,
@@ -132,62 +133,67 @@ router.get("/admin/settings", requireAdmin, async (_req, res, next) => {
   }
 });
 
-router.patch(
-  "/admin/settings",
-  requireAdmin,
-  async (req: AdminAuthenticatedRequest, res, next) => {
-    try {
-      const payload = updateStoreSettingsSchema.parse(req.body);
-      const before = await getStoreSettingsRow();
+async function handleUpdateStoreSettings(
+  req: AdminAuthenticatedRequest,
+  res: any,
+  next: any
+) {
+  try {
+    const payload = updateStoreSettingsSchema.parse(req.body);
+    const before = await getStoreSettingsRow();
 
-      const updated = await prisma.storeSetting.update({
-        where: { id: "default" },
-        data: {
-          ...(payload.delivery_inside_dhaka !== undefined
-            ? { delivery_inside_dhaka: payload.delivery_inside_dhaka }
-            : {}),
-          ...(payload.delivery_outside_dhaka !== undefined
-            ? { delivery_outside_dhaka: payload.delivery_outside_dhaka }
-            : {}),
-          ...(payload.cod_enabled !== undefined ? { cod_enabled: payload.cod_enabled } : {}),
-          ...(payload.announcement_en !== undefined
-            ? { announcement_en: payload.announcement_en }
-            : {}),
-          ...(payload.announcement_bn !== undefined
-            ? { announcement_bn: payload.announcement_bn }
-            : {}),
-          ...(payload.support_phone !== undefined
-            ? { support_phone: payload.support_phone || null }
-            : {}),
-          ...(payload.support_email !== undefined
-            ? { support_email: payload.support_email || null }
-            : {}),
-          ...(payload.default_low_stock !== undefined
-            ? { default_low_stock: payload.default_low_stock }
-            : {}),
-        },
-      });
+    const updated = await prisma.storeSetting.update({
+      where: { id: "default" },
+      data: {
+        ...(payload.delivery_inside_dhaka !== undefined
+          ? { delivery_inside_dhaka: payload.delivery_inside_dhaka }
+          : {}),
+        ...(payload.delivery_outside_dhaka !== undefined
+          ? { delivery_outside_dhaka: payload.delivery_outside_dhaka }
+          : {}),
+        ...(payload.cod_enabled !== undefined ? { cod_enabled: payload.cod_enabled } : {}),
+        ...(payload.announcement_en !== undefined
+          ? { announcement_en: payload.announcement_en }
+          : {}),
+        ...(payload.announcement_bn !== undefined
+          ? { announcement_bn: payload.announcement_bn }
+          : {}),
+        ...(payload.support_phone !== undefined
+          ? { support_phone: payload.support_phone || null }
+          : {}),
+        ...(payload.support_email !== undefined
+          ? { support_email: payload.support_email || null }
+          : {}),
+        ...(payload.default_low_stock !== undefined
+          ? { default_low_stock: payload.default_low_stock }
+          : {}),
+      },
+    });
 
-      await delCache("settings:public");
-      await delCache("settings:all");
+    await delCache("settings:public");
+    await delCache("settings:all");
 
-      await logAdminAudit({
-        admin_user_id: req.admin?.id ?? null,
-        admin_username: req.admin?.username || "unknown",
-        action: "SETTINGS_UPDATED",
-        entity_type: "StoreSetting",
-        entity_id: "default",
-        summary: "Updated store settings",
-        before_json: before as any,
-        after_json: updated as any,
-        ip_address: getClientIp(req),
-      });
+    await logAdminAudit({
+      admin_user_id: req.admin?.id ?? null,
+      admin_username: req.admin?.username || "unknown",
+      action: "SETTINGS_UPDATED",
+      entity_type: "StoreSetting",
+      entity_id: "default",
+      summary: "Updated store settings",
+      before_json: before as any,
+      after_json: updated as any,
+      ip_address: getClientIp(req),
+    });
 
-      return res.json(updated);
-    } catch (err) {
-      return next(err);
-    }
+    return res.json(updated);
+  } catch (err) {
+    return next(err);
   }
-);
+}
+
+router.patch("/admin/settings", requireAdmin, requireOwner, handleUpdateStoreSettings);
+router.put("/admin/settings", requireAdmin, requireOwner, handleUpdateStoreSettings);
+router.patch("/settings", requireAdmin, requireOwner, handleUpdateStoreSettings);
+router.put("/settings", requireAdmin, requireOwner, handleUpdateStoreSettings);
 
 export default router;

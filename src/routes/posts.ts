@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../db";
-import { adminAuthMiddleware } from "../middleware/admin";
+import { requireAdmin, requireOwner } from "../lib/adminAuth";
 import { z } from "zod";
 
 const router = Router();
@@ -67,7 +67,7 @@ const postPayloadSchema = z.object({
   published_at: z.string().optional(),
 });
 
-router.post("/admin/posts", adminAuthMiddleware, async (req, res, next) => {
+router.post("/admin/posts", requireAdmin, requireOwner, async (req, res, next) => {
   try {
     const data = postPayloadSchema.parse(req.body);
     const post = await prisma.post.create({
@@ -90,7 +90,7 @@ router.post("/admin/posts", adminAuthMiddleware, async (req, res, next) => {
   }
 });
 
-router.patch("/admin/posts/:id", adminAuthMiddleware, async (req, res, next) => {
+router.patch("/admin/posts/:id", requireAdmin, requireOwner, async (req, res, next) => {
   try {
     const { id } = req.params;
     const body = req.body;
@@ -117,7 +117,7 @@ router.patch("/admin/posts/:id", adminAuthMiddleware, async (req, res, next) => 
   }
 });
 
-router.delete("/admin/posts/:id", adminAuthMiddleware, async (req, res, next) => {
+router.delete("/admin/posts/:id", requireAdmin, requireOwner, async (req, res, next) => {
   try {
     const { id } = req.params;
     await prisma.post.delete({ where: { id } });

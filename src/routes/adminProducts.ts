@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { clearCachePattern } from "../lib/redis";
 import {
   requireAdmin,
+  requireOwner,
   AdminAuthenticatedRequest,
   getClientIp,
   logAdminAudit,
@@ -133,6 +134,7 @@ router.get("/admin/products", requireAdmin, async (req, res, next) => {
 router.post(
   "/admin/products",
   requireAdmin,
+  requireOwner,
   async (req: AdminAuthenticatedRequest, res, next) => {
     try {
       const data = createProductSchema.parse(req.body);
@@ -212,10 +214,11 @@ router.post(
   }
 );
 
-router.patch(
-  "/admin/products/:id",
-  requireAdmin,
-  async (req: AdminAuthenticatedRequest, res, next) => {
+async function handleUpdateProduct(
+  req: AdminAuthenticatedRequest,
+  res: any,
+  next: any
+) {
     try {
       const { id } = req.params;
       const body = updateProductSchema.parse(req.body);
@@ -287,11 +290,14 @@ router.patch(
       return next(err);
     }
   }
-);
+
+router.patch("/admin/products/:id", requireAdmin, requireOwner, handleUpdateProduct);
+router.put("/admin/products/:id", requireAdmin, requireOwner, handleUpdateProduct);
 
 router.delete(
   "/admin/products/:id",
   requireAdmin,
+  requireOwner,
   async (req: AdminAuthenticatedRequest, res, next) => {
     try {
       const { id } = req.params;
@@ -356,6 +362,7 @@ router.delete(
 router.post(
   "/admin/products/:id/variants",
   requireAdmin,
+  requireOwner,
   async (req: AdminAuthenticatedRequest, res, next) => {
     try {
       const { id } = req.params;
@@ -412,6 +419,7 @@ router.post(
 router.patch(
   "/admin/variants/:id",
   requireAdmin,
+  requireOwner,
   async (req: AdminAuthenticatedRequest, res, next) => {
     try {
       const { id } = req.params;

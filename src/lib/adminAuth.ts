@@ -227,6 +227,15 @@ export async function requireAdmin(
       });
     }
 
+    if (adminUser.role !== "OWNER" && adminUser.role !== "MANAGER") {
+      return res.status(403).json({
+        error: {
+          code: "FORBIDDEN",
+          message: "Admin operational role required",
+        },
+      });
+    }
+
     req.admin = {
       id: adminUser.id,
       username: adminUser.username,
@@ -238,4 +247,30 @@ export async function requireAdmin(
   } catch (err) {
     return next(err);
   }
+}
+
+export function requireOwner(
+  req: AdminAuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  if (!req.admin) {
+    return res.status(401).json({
+      error: {
+        code: "UNAUTHORIZED",
+        message: "Admin authentication required",
+      },
+    });
+  }
+
+  if (req.admin.role !== "OWNER") {
+    return res.status(403).json({
+      error: {
+        code: "OWNER_REQUIRED",
+        message: "Owner permission required",
+      },
+    });
+  }
+
+  return next();
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "../db";
 import {
   requireAdmin,
+  requireOwner,
   AdminAuthenticatedRequest,
   signAdminToken,
   signAdminMfaToken,
@@ -802,17 +803,9 @@ const clearLockoutSchema = z.object({
 router.post(
   "/admin/auth/lockout/clear",
   requireAdmin,
+  requireOwner,
   async (req: AdminAuthenticatedRequest, res, next) => {
     try {
-      if (req.admin?.role !== "OWNER") {
-        return res.status(403).json({
-          error: {
-            code: "FORBIDDEN",
-            message: "Only OWNER admins can clear brute-force lockouts",
-          },
-        });
-      }
-
       const payload = clearLockoutSchema.parse(req.body || {});
       const targetIp = payload.clearCurrentIp ? getClientIp(req) : payload.ip || "";
       const targetEmail = payload.email?.trim().toLowerCase() || undefined;
@@ -836,8 +829,8 @@ router.post(
       }
 
       await logAdminAudit({
-        admin_user_id: req.admin.id ?? null,
-        admin_username: req.admin.username,
+        admin_user_id: req.admin?.id ?? null,
+        admin_username: req.admin?.username || "unknown",
         action: "ADMIN_LOCKOUT_CLEARED",
         entity_type: "AdminUser",
         summary: `Cleared admin login lockout (email=${targetEmail || "-"}, ip=${targetIp ? "specified" : "-"})`,

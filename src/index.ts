@@ -26,6 +26,7 @@ import adminOrdersRouter from "./routes/adminOrders";
 import adminProductsRouter from "./routes/adminProducts";
 import adminCrmRouter from "./routes/adminCrm";
 import adminOperationsRouter from "./routes/adminOperations";
+import adminTeamRouter from "./routes/adminTeam";
 import { errorHandler } from "./middleware/errorHandler";
 import { generalLimiter, writeLimiter, adminLimiter, badBotFilter, requestSanitizer } from "./middleware/security";
 
@@ -95,6 +96,7 @@ const routers = [
   adminProductsRouter,
   adminCrmRouter,
   adminOperationsRouter,
+  adminTeamRouter,
 ];
 
 for (const router of routers) {
