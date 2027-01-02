@@ -41,6 +41,19 @@ export const adminLimiter = rateLimit({
   message: { error: { code: "RATE_LIMIT_EXCEEDED", message: "Too many admin requests, please try again later." } },
 });
 
+// Soft IP rate-limit for customer email/password auth (forgiving so typos never lock out real buyers)
+export const customerAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: createStore("customer-auth"),
+  message: {
+    code: "RATE_LIMIT_EXCEEDED",
+    error: "Too many login attempts. Please wait a few minutes or continue with Google.",
+  },
+});
+
 // Bad bot filter
 const badBots = ["sqlmap", "nikto", "masscan", "zgrab", "dirbuster", "gobuster", "wpscan"];
 export function badBotFilter(req: Request, res: Response, next: NextFunction) {

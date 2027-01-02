@@ -1,8 +1,8 @@
 import { Router } from "express";
-import axios from "axios";
 import bcryptjs from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db";
+import { isTurnstileEnabled, verifyTurnstileToken } from "../lib/turnstile";
 import {
   requireAdmin,
   requireOwner,
@@ -29,33 +29,7 @@ import {
 
 const router = Router();
 
-const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const LOCKOUT_ERROR_MESSAGE = "Too many failed attempts. Locked for 30 minutes.";
-
-function isTurnstileConfigured(): boolean {
-  return Boolean(process.env.TURNSTILE_SECRET_KEY && process.env.TURNSTILE_SECRET_KEY.trim().length > 0);
-}
-
-async function verifyTurnstileToken(token: string, ip: string): Promise<boolean> {
-  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
-  if (!secret) return true;
-  try {
-    const params = new URLSearchParams();
-    params.append("secret", secret);
-    params.append("response", token);
-    if (ip && ip !== "unknown") {
-      params.append("remoteip", ip);
-    }
-    const response = await axios.post(TURNSTILE_VERIFY_URL, params.toString(), {
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      timeout: 5000,
-    });
-    return Boolean(response.data?.success);
-  } catch (err) {
-    console.error("Turnstile verification request failed:", err instanceof Error ? err.message : err);
-    return false;
-  }
-}
 
 const loginSchema = z
   .object({
@@ -103,7 +77,7 @@ const changePasswordSchema = z
 // Layer 3 public non-sensitive security configuration status
 router.get("/admin/auth/security-config", (_req, res) => {
   return res.json({
-    turnstileEnabled: isTurnstileConfigured(),
+    turnstileEnabled: isTurnstileEnabled(),
   });
 });
 
@@ -126,7 +100,7 @@ router.post(["/admin/auth/login", "/admin/login"], async (req, res, next) => {
     }
 
     // Layer 3: Cloudflare Turnstile server-side verification when configured
-    if (isTurnstileConfigured()) {
+    if (isTurnstileEnabled()) {
       const token = (payload.turnstileToken || payload.turnstile_token || "").trim();
       if (!token) {
         return res.status(403).json({

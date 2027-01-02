@@ -7,10 +7,15 @@ import { z } from "zod";
 import { verifyIdTokenIfConfigured } from "../lib/firebaseAdmin";
 import { validateAvatarUrl } from "../lib/avatar";
 import { normalizeBdPhone, isValidBdPhone } from "../lib/phone";
+import { getClientIp } from "../lib/adminAuth";
+import { isTurnstileEnabled, verifyTurnstileToken } from "../lib/turnstile";
+import { customerAuthLimiter } from "../middleware/security";
 
 const router = Router();
 
 const ADMIN_PORTAL_BLOCK_MESSAGE = "This email cannot be used on the customer portal";
+const CUSTOMER_TURNSTILE_ERROR =
+  "Security verification failed. Please wait for the check to complete or continue with Google.";
 
 async function isAdminEmail(emailOrIdentifier: string | null | undefined): Promise<boolean> {
   if (!emailOrIdentifier) return false;
@@ -45,6 +50,8 @@ const registerSchema = z.object({
   password: z.string().min(6, "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে"),
   address: z.string().optional().nullable(),
   district: z.string().optional().nullable(),
+  turnstileToken: z.string().optional(),
+  turnstile_token: z.string().optional(),
 }).refine(data => data.email || data.mobile, {
   message: "ইমেইল অথবা মোবাইল নম্বর প্রদান করা বাধ্যতামূলক",
   path: ["mobile"],
@@ -53,6 +60,8 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   identifier: z.string().min(2, "ইমেইল বা মোবাইল দিন"),
   password: z.string().min(1, "পাসওয়ার্ড দিন"),
+  turnstileToken: z.string().optional(),
+  turnstile_token: z.string().optional(),
 });
 
 const updateProfileSchema = z.object({
@@ -67,8 +76,32 @@ const updateProfileSchema = z.object({
 
 const JWT_SECRET = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
 
-router.post("/auth/register", async (req, res, next) => {
+// Public, non-sensitive security config for customer auth (cache-friendly)
+router.get("/auth/security-config", (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=60");
+  return res.json({
+    turnstileEnabled: isTurnstileEnabled(),
+  });
+});
+
+router.post("/auth/register", customerAuthLimiter, async (req, res, next) => {
   try {
+    if (isTurnstileEnabled()) {
+      const rawToken =
+        typeof req.body?.turnstileToken === "string"
+          ? req.body.turnstileToken
+          : typeof req.body?.turnstile_token === "string"
+            ? req.body.turnstile_token
+            : "";
+      const verified = await verifyTurnstileToken(rawToken, getClientIp(req));
+      if (!verified) {
+        return res.status(403).json({
+          code: "TURNSTILE_FAILED",
+          error: CUSTOMER_TURNSTILE_ERROR,
+        });
+      }
+    }
+
     const payload = registerSchema.parse(req.body);
     const normalizedEmail = payload.email ? payload.email.trim().toLowerCase() : null;
 
@@ -122,8 +155,24 @@ router.post("/auth/register", async (req, res, next) => {
   }
 });
 
-router.post("/auth/login", async (req, res, next) => {
+router.post("/auth/login", customerAuthLimiter, async (req, res, next) => {
   try {
+    if (isTurnstileEnabled()) {
+      const rawToken =
+        typeof req.body?.turnstileToken === "string"
+          ? req.body.turnstileToken
+          : typeof req.body?.turnstile_token === "string"
+            ? req.body.turnstile_token
+            : "";
+      const verified = await verifyTurnstileToken(rawToken, getClientIp(req));
+      if (!verified) {
+        return res.status(403).json({
+          code: "TURNSTILE_FAILED",
+          error: CUSTOMER_TURNSTILE_ERROR,
+        });
+      }
+    }
+
     const payload = loginSchema.parse(req.body);
     const identifier = payload.identifier.trim();
 
