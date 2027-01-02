@@ -55,6 +55,7 @@ app.use(cors({
   },
   credentials: true,
   allowedHeaders: ["Content-Type", "Authorization", "x-admin-key"],
+  exposedHeaders: ["X-Cache"],
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 }));
 

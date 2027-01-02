@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db";
-import { getCache, setCache, delCache } from "../lib/redis";
+import { getCacheWithMeta, setCache, delCache } from "../lib/redis";
 import {
   requireAdmin,
   AdminAuthenticatedRequest,
@@ -10,6 +10,7 @@ import {
 } from "../lib/adminAuth";
 
 const router = Router();
+const PUBLIC_CACHE_CONTROL = "public, s-maxage=60, stale-while-revalidate=300";
 
 export async function getStoreSettingsRow() {
   let row = await prisma.storeSetting.findUnique({ where: { id: "default" } });
@@ -31,10 +32,10 @@ export async function getStoreSettingsRow() {
   return row;
 }
 
-async function getLegacySettingsObject() {
+async function getLegacySettingsObject(): Promise<{ value: any; hit: boolean }> {
   const cacheKey = "settings:all";
-  const cached = await getCache(cacheKey);
-  if (cached) return cached;
+  const cached = await getCacheWithMeta(cacheKey);
+  if (cached.hit && cached.value) return { value: cached.value, hit: true };
 
   const [storeSetting, rows] = await Promise.all([
     getStoreSettingsRow(),
@@ -67,16 +68,18 @@ async function getLegacySettingsObject() {
     shop_address: map["shop_address"] || null,
   };
 
-  await setCache(cacheKey, settings, 60);
-  return settings;
+  void setCache(cacheKey, settings, 60);
+  return { value: settings, hit: false };
 }
 
 router.get("/settings/public", async (_req, res, next) => {
   try {
     const cacheKey = "settings:public";
-    const cached = await getCache(cacheKey);
-    if (cached) {
-      return res.json(cached);
+    const cached = await getCacheWithMeta(cacheKey);
+    res.setHeader("Cache-Control", PUBLIC_CACHE_CONTROL);
+    if (cached.hit && cached.value) {
+      res.setHeader("X-Cache", "HIT");
+      return res.json(cached.value);
     }
 
     const s = await getStoreSettingsRow();
@@ -90,7 +93,8 @@ router.get("/settings/public", async (_req, res, next) => {
       support_email: s.support_email,
     };
 
-    await setCache(cacheKey, publicSettings, 60);
+    void setCache(cacheKey, publicSettings, 60);
+    res.setHeader("X-Cache", "MISS");
     return res.json(publicSettings);
   } catch (err) {
     return next(err);
@@ -99,8 +103,10 @@ router.get("/settings/public", async (_req, res, next) => {
 
 router.get("/settings", async (_req, res, next) => {
   try {
-    const settings = await getLegacySettingsObject();
-    return res.json(settings);
+    const { value, hit } = await getLegacySettingsObject();
+    res.setHeader("Cache-Control", PUBLIC_CACHE_CONTROL);
+    res.setHeader("X-Cache", hit ? "HIT" : "MISS");
+    return res.json(value);
   } catch (err) {
     return next(err);
   }
