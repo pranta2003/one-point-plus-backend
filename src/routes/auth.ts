@@ -234,7 +234,7 @@ router.delete("/auth/me/avatar", authMiddleware, async (req: AuthenticatedReques
   }
 });
 
-router.post("/auth/firebase", async (req, res, next) => {
+const handleFirebaseGoogleAuth: import("express").RequestHandler = async (req, res, next) => {
   try {
     const { idToken } = req.body || {};
     if (!idToken || typeof idToken !== "string") {
@@ -265,12 +265,16 @@ router.post("/auth/firebase", async (req, res, next) => {
     const pictureCheck = rawPicture ? validateAvatarUrl(rawPicture) : null;
     const googlePicture = pictureCheck && pictureCheck.ok ? pictureCheck.value : null;
 
+    const orConditions: Array<{ firebase_uid?: string; email?: string }> = [
+      { firebase_uid: firebaseUid },
+    ];
+    if (email) {
+      orConditions.push({ email });
+    }
+
     let user = await prisma.user.findFirst({
       where: {
-        OR: [
-          { firebase_uid: firebaseUid },
-          { email },
-        ],
+        OR: orConditions,
       },
     });
 
@@ -284,11 +288,26 @@ router.post("/auth/firebase", async (req, res, next) => {
           avatar_url: googlePicture,
         },
       });
-    } else if (!user.avatar_url && googlePicture) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: { avatar_url: googlePicture },
-      });
+    } else {
+      const patch: Record<string, any> = {};
+      if (!user.firebase_uid) {
+        patch.firebase_uid = firebaseUid;
+      }
+      if (!user.avatar_url && googlePicture) {
+        patch.avatar_url = googlePicture;
+      }
+      if (!user.email && email) {
+        patch.email = email;
+      }
+      if (!user.full_name && full_name) {
+        patch.full_name = full_name;
+      }
+      if (Object.keys(patch).length > 0) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: patch,
+        });
+      }
     }
 
     const token = jwt.sign(
@@ -302,6 +321,9 @@ router.post("/auth/firebase", async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post("/auth/google", handleFirebaseGoogleAuth);
+router.post("/auth/firebase", handleFirebaseGoogleAuth);
 
 export default router;
