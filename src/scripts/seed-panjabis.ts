@@ -37,17 +37,17 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Fine Kashmir-style embroidered premium cotton Panjabi tailored for festive occasions and gatherings. Available in Olive Green and Royal Blue, quality-checked before dispatch.",
     images: [
       {
-        url: "/images/panjabi/panjabi-1-olive-main.png",
+        url: "/images/panjabi/panjabi-1-olive-main.webp",
         alt_text: "Kashmir Premium Embroidered Panjabi - Olive Green Front",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-1-olive-angle.jpeg",
+        url: "/images/panjabi/panjabi-1-olive-angle.webp",
         alt_text: "Kashmir Premium Embroidered Panjabi - Olive Green Detail",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-1-blue-main.png",
+        url: "/images/panjabi/panjabi-1-blue-main.webp",
         alt_text: "Kashmir Premium Embroidered Panjabi - Royal Blue Front",
         crop_position: "object-top",
       },
@@ -72,12 +72,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Refined Royal Mint Green embroidered Panjabi crafted from breathable premium cotton with intricate placket detailing for all-day festive comfort.",
     images: [
       {
-        url: "/images/panjabi/panjabi-2-mint-main.jpeg",
+        url: "/images/panjabi/panjabi-2-mint-main.webp",
         alt_text: "Royal Mint Green Embroidered Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-2-mint-angle.jpeg",
+        url: "/images/panjabi/panjabi-2-mint-angle.webp",
         alt_text: "Royal Mint Green Embroidered Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -99,12 +99,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Timeless Royal White embroidered Panjabi in crisp breathable cotton—tailored for Eid, Jummah, and formal family celebrations.",
     images: [
       {
-        url: "/images/panjabi/panjabi-3-white-main.jpeg",
+        url: "/images/panjabi/panjabi-3-white-main.webp",
         alt_text: "Royal White Embroidered Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-3-white-angle.jpeg",
+        url: "/images/panjabi/panjabi-3-white-angle.webp",
         alt_text: "Royal White Embroidered Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -126,12 +126,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Modern Royal Grey geometric-patterned Panjabi in soft premium cotton with clean tailoring and lasting comfort.",
     images: [
       {
-        url: "/images/panjabi/panjabi-4-grey-main.jpeg",
+        url: "/images/panjabi/panjabi-4-grey-main.webp",
         alt_text: "Royal Grey Geometric Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-4-grey-angle.jpeg",
+        url: "/images/panjabi/panjabi-4-grey-angle.webp",
         alt_text: "Royal Grey Geometric Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -153,12 +153,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Rich Crimson Red Panjabi accented with fine gold embroidery for festive evenings and celebrations. Free nationwide delivery across Bangladesh.",
     images: [
       {
-        url: "/images/panjabi/panjabi-5-crimson-gold-main.jpeg",
+        url: "/images/panjabi/panjabi-5-crimson-gold-main.webp",
         alt_text: "Crimson Red Gold Embroidered Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-5-crimson-gold-angle.jpeg",
+        url: "/images/panjabi/panjabi-5-crimson-gold-angle.webp",
         alt_text: "Crimson Red Gold Embroidered Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -180,12 +180,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Refined Royal Butter Yellow floral-embroidered Panjabi in breathable premium cotton—effortless for daytime festivities and celebrations.",
     images: [
       {
-        url: "/images/panjabi/panjabi-6-butter-yellow-main.jpeg",
+        url: "/images/panjabi/panjabi-6-butter-yellow-main.webp",
         alt_text: "Royal Butter Yellow Floral Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-6-butter-yellow-angle.jpeg",
+        url: "/images/panjabi/panjabi-6-butter-yellow-angle.webp",
         alt_text: "Royal Butter Yellow Floral Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -207,12 +207,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Deep Royal Navy Panjabi with fine gold placket embroidery in tailored premium cotton. Every piece is quality-checked before dispatch.",
     images: [
       {
-        url: "/images/panjabi/panjabi-7-royal-navy-main.jpeg",
+        url: "/images/panjabi/panjabi-7-royal-navy-main.webp",
         alt_text: "Royal Navy Gold Embroidered Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-7-royal-navy-angle.jpeg",
+        url: "/images/panjabi/panjabi-7-royal-navy-angle.webp",
         alt_text: "Royal Navy Gold Embroidered Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -234,12 +234,12 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
       "Regal Sultan Golden Mustard jacquard-weave Panjabi with clean tailoring, breathable comfort, and free delivery across Bangladesh.",
     images: [
       {
-        url: "/images/panjabi/panjabi-8-golden-mustard-main.jpeg",
+        url: "/images/panjabi/panjabi-8-golden-mustard-main.webp",
         alt_text: "Sultan Golden Jacquard Panjabi - Front View",
         crop_position: "object-top",
       },
       {
-        url: "/images/panjabi/panjabi-8-golden-mustard-angle.jpeg",
+        url: "/images/panjabi/panjabi-8-golden-mustard-angle.webp",
         alt_text: "Sultan Golden Jacquard Panjabi - Angle Detail",
         crop_position: "object-top",
       },
@@ -296,7 +296,7 @@ async function main() {
       name_en: "Panjabi",
       parent_slug: "men",
       is_active: true,
-      thumbnail_url: "/images/panjabi/panjabi-1-olive-main.png",
+      thumbnail_url: "/images/panjabi/panjabi-1-olive-main.webp",
     },
     create: {
       id: "cat-panjabi",
@@ -306,7 +306,7 @@ async function main() {
       sort_order: 0,
       is_active: true,
       parent_slug: "men",
-      thumbnail_url: "/images/panjabi/panjabi-1-olive-main.png",
+      thumbnail_url: "/images/panjabi/panjabi-1-olive-main.webp",
     },
   });
 
