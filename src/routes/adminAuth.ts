@@ -26,20 +26,29 @@ const adminLoginLimiter = rateLimit({
   },
 });
 
-const loginSchema = z.object({
-  username: z.string().min(1, "Username is required"),
-  password: z.string().min(1, "Password is required"),
-});
+const loginSchema = z
+  .object({
+    username: z.string().min(1).optional(),
+    email: z.string().min(1).optional(),
+    password: z.string().min(1, "Password is required"),
+  })
+  .refine((data) => Boolean(data.username?.trim() || data.email?.trim()), {
+    message: "Username or email is required",
+    path: ["username"],
+  });
 
 const changePasswordSchema = z.object({
   current_password: z.string().min(1, "Current password is required"),
   new_password: z.string().min(12, "New password must be at least 12 characters"),
 });
 
-router.post("/admin/auth/login", adminLoginLimiter, async (req, res, next) => {
+router.post(
+  ["/admin/auth/login", "/admin/login"],
+  adminLoginLimiter,
+  async (req, res, next) => {
   try {
     const payload = loginSchema.parse(req.body);
-    const username = payload.username.trim();
+    const username = (payload.username || payload.email || "").trim();
     const ip = getClientIp(req);
 
     const admin = await prisma.adminUser.findUnique({
