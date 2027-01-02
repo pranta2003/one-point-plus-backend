@@ -21,9 +21,9 @@ export async function getStoreSettingsRow() {
         delivery_outside_dhaka: 120,
         cod_enabled: true,
         announcement_en:
-          "Christmas & Winter Offer — Up to 40% Off · Shop Special Offers",
+          "Panjabi & Winter Offer — 20% Off · Free Nationwide Panjabi Delivery",
         announcement_bn:
-          "ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড় · এখনই দেখুন",
+          "পাঞ্জাবি ও শীতকালীন অফার — ২০% ছাড় · পাঞ্জাবিতে সারা বাংলাদেশে ফ্রি ডেলিভারি",
         default_low_stock: 5,
       },
     });

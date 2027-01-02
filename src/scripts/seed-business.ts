@@ -27,6 +27,10 @@ async function main() {
     where: { id: "default" },
     update: {
       support_phone: "01793725875",
+      announcement_en:
+        "Panjabi & Winter Offer — 20% Off · Free Nationwide Panjabi Delivery",
+      announcement_bn:
+        "পাঞ্জাবি ও শীতকালীন অফার — ২০% ছাড় · পাঞ্জাবিতে সারা বাংলাদেশে ফ্রি ডেলিভারি",
     },
     create: {
       id: "default",
@@ -34,9 +38,9 @@ async function main() {
       delivery_outside_dhaka: outsideDhaka,
       cod_enabled: true,
       announcement_en:
-        "Christmas & Winter Offer — Up to 40% Off",
+        "Panjabi & Winter Offer — 20% Off · Free Nationwide Panjabi Delivery",
       announcement_bn:
-        "ক্রিসমাস ও শীতকালীন অফার — সর্বোচ্চ ৪০% পর্যন্ত ছাড়",
+        "পাঞ্জাবি ও শীতকালীন অফার — ২০% ছাড় · পাঞ্জাবিতে সারা বাংলাদেশে ফ্রি ডেলিভারি",
       support_phone: map["contact_phone"] || "01793725875",
       support_email: null,
       default_low_stock: 5,

@@ -97,12 +97,13 @@ router.post("/orders", requireAuth, async (req: AuthenticatedRequest, res, next)
 
       const insideDhakaCharge = storeSetting?.delivery_inside_dhaka ?? 80;
       const outsideDhakaCharge = storeSetting?.delivery_outside_dhaka ?? 120;
-      const delivery_charge_tk =
+      const standardDeliveryCharge =
         payload.delivery_zone === "inside_dhaka" ? insideDhakaCharge : outsideDhakaCharge;
 
       // 2. Validate products, compute subtotal server-side, and decrement ProductVariant stock
       let subtotal_tk = 0;
       let has_inbox_priced_items = false;
+      let has_panjabi_item = false;
 
       const validatedItemsData: Array<{
         product_id: string;
@@ -117,6 +118,7 @@ router.post("/orders", requireAuth, async (req: AuthenticatedRequest, res, next)
       for (const item of payload.items) {
         const product = await tx.product.findUnique({
           where: { id: item.product_id },
+          include: { category: true },
         });
 
         if (!product || !product.is_active) {
@@ -125,6 +127,14 @@ router.post("/orders", requireAuth, async (req: AuthenticatedRequest, res, next)
             "PRODUCT_NOT_FOUND",
             `পণ্য পাওয়া যায়নি: ${item.product_id}`
           );
+        }
+
+        if (
+          product.category_id === "cat-panjabi" ||
+          product.category?.slug === "panjabi" ||
+          product.slug.toLowerCase().includes("panjabi")
+        ) {
+          has_panjabi_item = true;
         }
 
         const variant = await tx.productVariant.findUnique({
@@ -173,6 +183,7 @@ router.post("/orders", requireAuth, async (req: AuthenticatedRequest, res, next)
         });
       }
 
+      const delivery_charge_tk = has_panjabi_item ? 0 : standardDeliveryCharge;
       const total_tk = subtotal_tk + delivery_charge_tk;
 
       // 3. Generate unique monotonic order code (safe against deletions & concurrency)

@@ -138,6 +138,114 @@ export const PANJABI_PRODUCTS: PanjabiSeedItem[] = [
     ],
     colors: [],
   },
+  {
+    id: "prod-festive-crimson-gold-panjabi",
+    slug: "festive-crimson-gold-panjabi",
+    name_bn: "ক্রিমসন রেড গোল্ড এমব্রয়ডারি পাঞ্জাবি",
+    name_en: "Crimson Red Gold Embroidered Panjabi",
+    fabric: "Cotton",
+    price_tk: 1299,
+    original_price_tk: 1625,
+    discount_percent: 20,
+    description_bn:
+      "উৎসব ও বিশেষ সন্ধ্যার জন্য সমৃদ্ধ ক্রিমসন রেড শেডে সোনালি এমব্রয়ডারি কাজ করা প্রিমিয়াম পাঞ্জাবি। সারা বাংলাদেশে ফ্রি ডেলিভারি।",
+    description_en:
+      "Rich Crimson Red Panjabi accented with fine gold embroidery for festive evenings and celebrations. Free nationwide delivery across Bangladesh.",
+    images: [
+      {
+        url: "/images/panjabi/panjabi-5-crimson-gold-main.jpeg",
+        alt_text: "Crimson Red Gold Embroidered Panjabi - Front View",
+        crop_position: "object-top",
+      },
+      {
+        url: "/images/panjabi/panjabi-5-crimson-gold-angle.jpeg",
+        alt_text: "Crimson Red Gold Embroidered Panjabi - Angle Detail",
+        crop_position: "object-top",
+      },
+    ],
+    colors: [],
+  },
+  {
+    id: "prod-royal-butter-yellow-panjabi",
+    slug: "royal-butter-yellow-panjabi",
+    name_bn: "রয়্যাল বাটার ইয়েলো ফ্লোরাল পাঞ্জাবি",
+    name_en: "Royal Butter Yellow Floral Panjabi",
+    fabric: "Cotton",
+    price_tk: 1299,
+    original_price_tk: 1625,
+    discount_percent: 20,
+    description_bn:
+      "হালকা স্নিগ্ধ বাটার ইয়েলো শেডে ফ্লোরাল এমব্রয়ডারি করা প্রিমিয়াম কটন পাঞ্জাবি। হলুদ, ঈদ ও দিনের যেকোনো উৎসবে আরামদায়ক ফিট।",
+    description_en:
+      "Refined Royal Butter Yellow floral-embroidered Panjabi in breathable premium cotton—effortless for daytime festivities and celebrations.",
+    images: [
+      {
+        url: "/images/panjabi/panjabi-6-butter-yellow-main.jpeg",
+        alt_text: "Royal Butter Yellow Floral Panjabi - Front View",
+        crop_position: "object-top",
+      },
+      {
+        url: "/images/panjabi/panjabi-6-butter-yellow-angle.jpeg",
+        alt_text: "Royal Butter Yellow Floral Panjabi - Angle Detail",
+        crop_position: "object-top",
+      },
+    ],
+    colors: [],
+  },
+  {
+    id: "prod-royal-navy-gold-panjabi",
+    slug: "royal-navy-gold-panjabi",
+    name_bn: "রয়্যাল নেভি গোল্ড এমব্রয়ডারি পাঞ্জাবি",
+    name_en: "Royal Navy Gold Embroidered Panjabi",
+    fabric: "Cotton",
+    price_tk: 1299,
+    original_price_tk: 1625,
+    discount_percent: 20,
+    description_bn:
+      "গভীর রয়্যাল নেভি রঙে সূক্ষ্ম সোনালি এমব্রয়ডারি প্লেকেটযুক্ত প্রিমিয়াম পাঞ্জাবি। ডেলিভারির আগে প্রতিটি পিস কোয়ালিটি চেক করা হয়।",
+    description_en:
+      "Deep Royal Navy Panjabi with fine gold placket embroidery in tailored premium cotton. Every piece is quality-checked before dispatch.",
+    images: [
+      {
+        url: "/images/panjabi/panjabi-7-royal-navy-main.jpeg",
+        alt_text: "Royal Navy Gold Embroidered Panjabi - Front View",
+        crop_position: "object-top",
+      },
+      {
+        url: "/images/panjabi/panjabi-7-royal-navy-angle.jpeg",
+        alt_text: "Royal Navy Gold Embroidered Panjabi - Angle Detail",
+        crop_position: "object-top",
+      },
+    ],
+    colors: [],
+  },
+  {
+    id: "prod-sultan-golden-mustard-panjabi",
+    slug: "sultan-golden-mustard-panjabi",
+    name_bn: "সুলতান গোল্ডেন জ্যাকার্ড পাঞ্জাবি",
+    name_en: "Sultan Golden Jacquard Panjabi",
+    fabric: "Cotton",
+    price_tk: 1299,
+    original_price_tk: 1625,
+    discount_percent: 20,
+    description_bn:
+      "অভিজাত গোল্ডেন মাস্টার্ড জ্যাকার্ড বুননে তৈরি সুলতান পাঞ্জাবি। নিখুঁত সেলাই, আরামদায়ক কটন ফ্যাব্রিক ও সারা বাংলাদেশে ফ্রি ডেলিভারি।",
+    description_en:
+      "Regal Sultan Golden Mustard jacquard-weave Panjabi with clean tailoring, breathable comfort, and free delivery across Bangladesh.",
+    images: [
+      {
+        url: "/images/panjabi/panjabi-8-golden-mustard-main.jpeg",
+        alt_text: "Sultan Golden Jacquard Panjabi - Front View",
+        crop_position: "object-top",
+      },
+      {
+        url: "/images/panjabi/panjabi-8-golden-mustard-angle.jpeg",
+        alt_text: "Sultan Golden Jacquard Panjabi - Angle Detail",
+        crop_position: "object-top",
+      },
+    ],
+    colors: [],
+  },
 ];
 
 function buildPanjabiSku(slug: string, size: string): string {
@@ -160,15 +268,16 @@ async function flushProductRedisCache(): Promise<number> {
 
   try {
     await client.connect();
-    const [listKeys, itemKeys] = await Promise.all([
+    const [listKeys, itemKeys, settingsKeys] = await Promise.all([
       client.keys("opp:products*"),
       client.keys("opp:product:*"),
+      client.keys("opp:*settings*"),
     ]);
-    const allKeys = Array.from(new Set([...listKeys, ...itemKeys]));
+    const allKeys = Array.from(new Set([...listKeys, ...itemKeys, ...settingsKeys]));
     if (allKeys.length > 0) {
       await client.del(...allKeys);
     }
-    console.log(`Flushed ${allKeys.length} Redis product cache keys.`);
+    console.log(`Flushed ${allKeys.length} Redis product/settings cache keys.`);
     return allKeys.length;
   } catch (err: any) {
     console.warn("Redis cache flush warning:", err?.message || err);
@@ -310,8 +419,33 @@ async function main() {
     });
   }
 
-  console.log("Seeded 4 Panjabi products:");
+  console.log(`Seeded ${seededSummary.length} Panjabi products:`);
   console.table(seededSummary);
+
+  // 3. Update live StoreSetting announcement ribbon from 40% to 20% + Free Panjabi Delivery
+  const announcement_bn =
+    "পাঞ্জাবি ও শীতকালীন অফার — ২০% ছাড় · পাঞ্জাবিতে সারা বাংলাদেশে ফ্রি ডেলিভারি";
+  const announcement_en =
+    "Panjabi & Winter Offer — 20% Off · Free Nationwide Panjabi Delivery";
+
+  await prisma.storeSetting.upsert({
+    where: { id: "default" },
+    update: {
+      announcement_bn,
+      announcement_en,
+    },
+    create: {
+      id: "default",
+      delivery_inside_dhaka: 80,
+      delivery_outside_dhaka: 120,
+      cod_enabled: true,
+      announcement_bn,
+      announcement_en,
+      support_phone: "01793725875",
+      default_low_stock: 5,
+    },
+  });
+  console.log("StoreSetting announcement updated to 20% + Free Nationwide Panjabi Delivery.");
 
   await flushProductRedisCache();
 }
