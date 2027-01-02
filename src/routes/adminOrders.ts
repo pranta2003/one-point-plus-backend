@@ -11,19 +11,32 @@ import {
 
 const router = Router();
 
+const ALLOWED_ORDER_STATUS_MAP: Record<string, OrderStatus> = {
+  new: "new",
+  pending: "pending",
+  confirmed: "confirmed",
+  packed: "packed",
+  shipped: "shipped",
+  delivered: "delivered",
+  cancelled: "cancelled",
+  returned: "returned",
+  PENDING: "pending",
+  CONFIRMED: "confirmed",
+  SHIPPED: "shipped",
+  DELIVERED: "delivered",
+  CANCELLED: "cancelled",
+};
+
+const orderStatusInputSchema = z
+  .string()
+  .refine((val) => Object.prototype.hasOwnProperty.call(ALLOWED_ORDER_STATUS_MAP, val), {
+    message:
+      "Invalid order status. Allowed: PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED (or legacy lowercase enum).",
+  })
+  .transform((val) => ALLOWED_ORDER_STATUS_MAP[val]);
+
 const updateOrderSchema = z.object({
-  status: z
-    .enum([
-      "new",
-      "pending",
-      "confirmed",
-      "packed",
-      "shipped",
-      "delivered",
-      "cancelled",
-      "returned",
-    ])
-    .optional(),
+  status: orderStatusInputSchema.optional(),
   payment_status: z
     .enum([
       "unpaid",
@@ -39,12 +52,71 @@ const updateOrderSchema = z.object({
   payment_method: z
     .enum(["cod", "sslcommerz", "bkash", "nagad", "rocket", "bank"])
     .optional(),
-  courier_name: z.string().max(100).nullable().optional(),
-  tracking_code: z.string().max(120).nullable().optional(),
+  courier_name: z.string().trim().max(100).nullable().optional(),
+  tracking_code: z.string().trim().max(120).nullable().optional(),
+  consignment_id: z.string().trim().max(120).nullable().optional(),
+  courier_status: z.string().trim().max(64).nullable().optional(),
+  parcel_weight_kg: z.number().min(0.1).max(50).optional(),
+  pathao_city_id: z.number().int().positive().nullable().optional(),
+  pathao_zone_id: z.number().int().positive().nullable().optional(),
+  pathao_area_id: z.number().int().positive().nullable().optional(),
   quoted_subtotal: z.number().int().min(0).nullable().optional(),
   quote_note: z.string().max(500).nullable().optional(),
   internal_note: z.string().max(1000).nullable().optional(),
 });
+
+const updateCourierSchema = z
+  .object({
+    courier_name: z.string().trim().max(100).nullable().optional(),
+    tracking_code: z.string().trim().max(120).nullable().optional(),
+    consignment_id: z.string().trim().max(120).nullable().optional(),
+    courier_status: z.string().trim().max(64).nullable().optional(),
+    parcel_weight_kg: z.number().min(0.1).max(50).optional(),
+    pathao_city_id: z.number().int().positive().nullable().optional(),
+    pathao_zone_id: z.number().int().positive().nullable().optional(),
+    pathao_area_id: z.number().int().positive().nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.courier_name !== undefined ||
+      data.tracking_code !== undefined ||
+      data.consignment_id !== undefined ||
+      data.courier_status !== undefined ||
+      data.parcel_weight_kg !== undefined ||
+      data.pathao_city_id !== undefined ||
+      data.pathao_zone_id !== undefined ||
+      data.pathao_area_id !== undefined,
+    { message: "At least one courier or Pathao field must be provided" }
+  );
+
+function buildStatusFilter(rawStatus: string): any | null {
+  const trimmed = rawStatus.trim();
+  const upper = trimmed.toUpperCase();
+
+  // Canonical 5-status grouped filters for streamlined Admin UI
+  if (trimmed === "PENDING") return { in: ["new", "pending"] };
+  if (trimmed === "CONFIRMED") return { in: ["confirmed", "packed"] };
+  if (trimmed === "SHIPPED") return "shipped";
+  if (trimmed === "DELIVERED") return "delivered";
+  if (trimmed === "CANCELLED") return { in: ["cancelled", "returned"] };
+
+  // Legacy lowercase direct filters
+  const lower = trimmed.toLowerCase();
+  if (
+    ["new", "pending", "confirmed", "packed", "shipped", "delivered", "cancelled", "returned"].includes(
+      lower
+    )
+  ) {
+    return lower as OrderStatus;
+  }
+
+  if (["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(upper)) {
+    return buildStatusFilter(upper);
+  }
+
+  return null;
+}
 
 router.get("/admin/orders", requireAdmin, async (req, res, next) => {
   try {
@@ -55,13 +127,22 @@ router.get("/admin/orders", requireAdmin, async (req, res, next) => {
 
     const where: any = {};
 
-    if (status && typeof status === "string") {
-      where.status = status as OrderStatus;
+    if (status && typeof status === "string" && status.trim() && status !== "all") {
+      const parsedStatus = buildStatusFilter(status);
+      if (!parsedStatus) {
+        return res.status(400).json({
+          error: {
+            code: "INVALID_STATUS_FILTER",
+            message: `Invalid status filter: ${status}`,
+          },
+        });
+      }
+      where.status = parsedStatus;
     }
-    if (payment_status && typeof payment_status === "string") {
+    if (payment_status && typeof payment_status === "string" && payment_status !== "all") {
       where.payment_status = payment_status as PaymentStatus;
     }
-    if (area && typeof area === "string") {
+    if (area && typeof area === "string" && area !== "all") {
       where.delivery_zone = area;
     }
     if (q && typeof q === "string" && q.trim()) {
@@ -71,6 +152,7 @@ router.get("/admin/orders", requireAdmin, async (req, res, next) => {
         { customer_name: { contains: term, mode: "insensitive" } },
         { mobile: { contains: term, mode: "insensitive" } },
         { tracking_code: { contains: term, mode: "insensitive" } },
+        { consignment_id: { contains: term, mode: "insensitive" } },
       ];
     }
     if (from || to) {
@@ -88,7 +170,17 @@ router.get("/admin/orders", requireAdmin, async (req, res, next) => {
     const [items, total] = await Promise.all([
       prisma.order.findMany({
         where,
-        include: { items: true },
+        include: {
+          items: true,
+          user: {
+            select: {
+              id: true,
+              full_name: true,
+              email: true,
+              mobile: true,
+            },
+          },
+        },
         orderBy: { created_at: "desc" },
         skip,
         take: limit,
@@ -130,9 +222,13 @@ router.get("/admin/orders/:id", requireAdmin, async (req, res, next) => {
       });
     }
 
+    const customerWhere: any = order.user_id
+      ? { id: order.user_id }
+      : { mobile: order.mobile };
+
     const [customer, auditTimeline] = await Promise.all([
       prisma.user.findFirst({
-        where: { mobile: order.mobile },
+        where: customerWhere,
         select: {
           id: true,
           full_name: true,
@@ -179,7 +275,7 @@ async function handleOrderUpdate(req: AdminAuthenticatedRequest, res: any, next:
 
       const updateData: any = {};
       if (payload.status !== undefined) {
-        updateData.status = payload.status as OrderStatus;
+        updateData.status = payload.status;
         if (payload.status !== before.status) {
           updateData.status_updated_at = new Date();
         }
@@ -196,6 +292,24 @@ async function handleOrderUpdate(req: AdminAuthenticatedRequest, res: any, next:
       if (payload.tracking_code !== undefined) {
         updateData.tracking_code = payload.tracking_code;
       }
+      if (payload.consignment_id !== undefined) {
+        updateData.consignment_id = payload.consignment_id;
+      }
+      if (payload.courier_status !== undefined) {
+        updateData.courier_status = payload.courier_status;
+      }
+      if (payload.parcel_weight_kg !== undefined) {
+        updateData.parcel_weight_kg = payload.parcel_weight_kg;
+      }
+      if (payload.pathao_city_id !== undefined) {
+        updateData.pathao_city_id = payload.pathao_city_id;
+      }
+      if (payload.pathao_zone_id !== undefined) {
+        updateData.pathao_zone_id = payload.pathao_zone_id;
+      }
+      if (payload.pathao_area_id !== undefined) {
+        updateData.pathao_area_id = payload.pathao_area_id;
+      }
       if (payload.quote_note !== undefined) {
         updateData.quote_note = payload.quote_note;
       }
@@ -209,7 +323,6 @@ async function handleOrderUpdate(req: AdminAuthenticatedRequest, res: any, next:
       }
 
       // Atomically restore variant stock when transitioning into cancelled/returned
-      // from a non-cancelled/non-returned state
       const isRestoringStatus =
         payload.status === "cancelled" || payload.status === "returned";
       const wasRestoredAlready =
@@ -257,6 +370,8 @@ async function handleOrderUpdate(req: AdminAuthenticatedRequest, res: any, next:
         payment_method: result.before.payment_method,
         courier_name: result.before.courier_name,
         tracking_code: result.before.tracking_code,
+        consignment_id: result.before.consignment_id,
+        courier_status: result.before.courier_status,
         quoted_subtotal: result.before.quoted_subtotal,
         total_tk: result.before.total_tk,
       },
@@ -266,6 +381,8 @@ async function handleOrderUpdate(req: AdminAuthenticatedRequest, res: any, next:
         payment_method: result.updated.payment_method,
         courier_name: result.updated.courier_name,
         tracking_code: result.updated.tracking_code,
+        consignment_id: result.updated.consignment_id,
+        courier_status: result.updated.courier_status,
         quoted_subtotal: result.updated.quoted_subtotal,
         total_tk: result.updated.total_tk,
       },
@@ -280,5 +397,84 @@ async function handleOrderUpdate(req: AdminAuthenticatedRequest, res: any, next:
 
 router.patch("/admin/orders/:id", requireAdmin, handleOrderUpdate);
 router.patch("/admin/orders/:id/status", requireAdmin, handleOrderUpdate);
+
+router.patch(
+  "/admin/orders/:id/courier",
+  requireAdmin,
+  async (req: AdminAuthenticatedRequest, res, next) => {
+    try {
+      const { id } = req.params;
+      const payload = updateCourierSchema.parse(req.body);
+
+      const before = await prisma.order.findUnique({ where: { id } });
+      if (!before) {
+        return res.status(404).json({
+          error: { code: "NOT_FOUND", message: "Order not found" },
+        });
+      }
+
+      const updated = await prisma.order.update({
+        where: { id },
+        data: {
+          ...(payload.courier_name !== undefined ? { courier_name: payload.courier_name } : {}),
+          ...(payload.tracking_code !== undefined ? { tracking_code: payload.tracking_code } : {}),
+          ...(payload.consignment_id !== undefined
+            ? { consignment_id: payload.consignment_id }
+            : {}),
+          ...(payload.courier_status !== undefined
+            ? { courier_status: payload.courier_status }
+            : {}),
+          ...(payload.parcel_weight_kg !== undefined
+            ? { parcel_weight_kg: payload.parcel_weight_kg }
+            : {}),
+          ...(payload.pathao_city_id !== undefined
+            ? { pathao_city_id: payload.pathao_city_id }
+            : {}),
+          ...(payload.pathao_zone_id !== undefined
+            ? { pathao_zone_id: payload.pathao_zone_id }
+            : {}),
+          ...(payload.pathao_area_id !== undefined
+            ? { pathao_area_id: payload.pathao_area_id }
+            : {}),
+        },
+        include: { items: true },
+      });
+
+      await logAdminAudit({
+        admin_user_id: req.admin?.id ?? null,
+        admin_username: req.admin?.username || "unknown",
+        action: "ORDER_COURIER_UPDATED",
+        entity_type: "Order",
+        entity_id: updated.id,
+        summary: `Updated courier metadata for ${updated.order_code} (consignment: ${updated.consignment_id || "-"}, status: ${updated.courier_status || "-"})`,
+        before_json: {
+          courier_name: before.courier_name,
+          tracking_code: before.tracking_code,
+          consignment_id: before.consignment_id,
+          courier_status: before.courier_status,
+          parcel_weight_kg: before.parcel_weight_kg,
+          pathao_city_id: before.pathao_city_id,
+          pathao_zone_id: before.pathao_zone_id,
+          pathao_area_id: before.pathao_area_id,
+        },
+        after_json: {
+          courier_name: updated.courier_name,
+          tracking_code: updated.tracking_code,
+          consignment_id: updated.consignment_id,
+          courier_status: updated.courier_status,
+          parcel_weight_kg: updated.parcel_weight_kg,
+          pathao_city_id: updated.pathao_city_id,
+          pathao_zone_id: updated.pathao_zone_id,
+          pathao_area_id: updated.pathao_area_id,
+        },
+        ip_address: getClientIp(req),
+      });
+
+      return res.json(updated);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
 
 export default router;

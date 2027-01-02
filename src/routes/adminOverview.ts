@@ -20,6 +20,7 @@ router.get("/admin/overview", requireAdmin, async (_req, res, next) => {
       todayAgg,
       sevenDayAgg,
       thirtyDayAgg,
+      totalRevenueAgg,
       deliveredAgg,
       pendingCodAgg,
       statusGroups,
@@ -30,6 +31,7 @@ router.get("/admin/overview", requireAdmin, async (_req, res, next) => {
       allVariants,
       guardrailBlockedCount,
       recentOrdersForSeries,
+      recentOrders,
       orderItemsForTop,
     ] = await Promise.all([
       prisma.order.aggregate({
@@ -50,6 +52,13 @@ router.get("/admin/overview", requireAdmin, async (_req, res, next) => {
         _sum: { total_tk: true },
         where: {
           created_at: { gte: thirtyDaysAgo },
+          status: { notIn: [...EXCLUDED_REVENUE_STATUSES] },
+        },
+      }),
+      prisma.order.aggregate({
+        _sum: { total_tk: true },
+        _count: { _all: true },
+        where: {
           status: { notIn: [...EXCLUDED_REVENUE_STATUSES] },
         },
       }),
@@ -111,6 +120,11 @@ router.get("/admin/overview", requireAdmin, async (_req, res, next) => {
           status: { notIn: [...EXCLUDED_REVENUE_STATUSES] },
         },
         select: { created_at: true, total_tk: true },
+      }),
+      prisma.order.findMany({
+        orderBy: { created_at: "desc" },
+        take: 8,
+        include: { items: true },
       }),
       prisma.orderItem.findMany({
         where: {
@@ -203,15 +217,38 @@ router.get("/admin/overview", requireAdmin, async (_req, res, next) => {
       }
     }
 
+    const totalOrdersCount = Object.values(orderCountsByStatus).reduce(
+      (sum, count) => sum + count,
+      0
+    );
+    const pendingOrdersCount =
+      (orderCountsByStatus.new || 0) + (orderCountsByStatus.pending || 0);
+    const totalRevenueTk = totalRevenueAgg._sum.total_tk ?? 0;
+    const codDueTk = pendingCodAgg._sum.total_tk ?? 0;
+
     return res.json({
+      kpis: {
+        total_orders: totalOrdersCount,
+        pending_orders: pendingOrdersCount,
+        total_revenue_tk: totalRevenueTk,
+        cod_due_tk: codDueTk,
+        total_customers: totalCustomers,
+        low_stock_count: lowStockVariants.length,
+      },
+      total_orders: totalOrdersCount,
+      pending_orders: pendingOrdersCount,
+      total_revenue_tk: totalRevenueTk,
+      cod_due_tk: codDueTk,
       revenue: {
         today_tk: todayAgg._sum.total_tk ?? 0,
         last_7d_tk: sevenDayAgg._sum.total_tk ?? 0,
         last_30d_tk: thirtyDayAgg._sum.total_tk ?? 0,
+        total_tk: totalRevenueTk,
         delivered_tk: deliveredAgg._sum.total_tk ?? 0,
-        pending_cod_collectible_tk: pendingCodAgg._sum.total_tk ?? 0,
+        pending_cod_collectible_tk: codDueTk,
       },
       order_counts_by_status: orderCountsByStatus,
+      recent_orders: recentOrders,
       carts: {
         active_count: activeCartsCount,
         abandoned_count: abandonedCartsAgg._count._all,

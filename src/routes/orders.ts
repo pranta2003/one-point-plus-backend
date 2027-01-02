@@ -274,7 +274,37 @@ router.post("/orders", requireAuth, async (req: AuthenticatedRequest, res, next)
         },
       });
 
-      // 6. Link CartSession if cart_session_id supplied
+      // 6. Auto-sync blank profile delivery fields (phone/district/address) onto customer User row
+      const existingUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, mobile: true, address: true, district: true },
+      });
+      if (existingUser) {
+        const profilePatch: Record<string, string> = {};
+        if (!existingUser.address && payload.address) {
+          profilePatch.address = payload.address;
+        }
+        if (!existingUser.district && payload.district) {
+          profilePatch.district = payload.district;
+        }
+        if (!existingUser.mobile && payload.mobile) {
+          const mobileOwner = await tx.user.findUnique({
+            where: { mobile: payload.mobile },
+            select: { id: true },
+          });
+          if (!mobileOwner) {
+            profilePatch.mobile = payload.mobile;
+          }
+        }
+        if (Object.keys(profilePatch).length > 0) {
+          await tx.user.update({
+            where: { id: userId },
+            data: profilePatch,
+          });
+        }
+      }
+
+      // 7. Link CartSession if cart_session_id supplied
       if (payload.cart_session_id) {
         await tx.cartSession.updateMany({
           where: { session_id: payload.cart_session_id },
@@ -330,18 +360,20 @@ router.get("/orders/my", authMiddleware, async (req: AuthenticatedRequest, res, 
   }
 });
 
-router.get("/orders/:code", async (req, res, next) => {
+router.get("/orders/:id", authMiddleware, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const { code } = req.params;
-    const { mobile } = req.query;
-
-    const where: any = { order_code: code };
-    if (mobile) {
-      where.mobile = String(mobile);
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({
+        error: { code: "UNAUTHORIZED", message: "Authentication required" },
+      });
     }
 
+    const { id } = req.params;
     const order = await prisma.order.findFirst({
-      where,
+      where: {
+        OR: [{ id }, { order_code: id }],
+      },
       include: { items: true },
     });
 
@@ -350,6 +382,15 @@ router.get("/orders/:code", async (req, res, next) => {
         error: {
           code: "NOT_FOUND",
           message: "অর্ডারটি পাওয়া যায়নি (Order not found)",
+        },
+      });
+    }
+
+    if (!order.user_id || order.user_id !== userId) {
+      return res.status(403).json({
+        error: {
+          code: "FORBIDDEN",
+          message: "You do not have permission to access this order",
         },
       });
     }

@@ -6,6 +6,31 @@ const router = Router();
 
 const EXCLUDED_SPENT_STATUSES = ["cancelled", "returned"];
 
+interface OrderAggRow {
+  id: string;
+  user_id: string | null;
+  mobile: string;
+  district: string;
+  address: string;
+  total_tk: number;
+  status: string;
+  created_at: Date;
+}
+
+function computeMissingFields(fields: {
+  email: string | null;
+  phone: string | null;
+  district: string | null;
+  address: string | null;
+}): string[] {
+  const missing: string[] = [];
+  if (!fields.email || !fields.email.trim()) missing.push("email");
+  if (!fields.phone || !fields.phone.trim()) missing.push("phone");
+  if (!fields.district || !fields.district.trim()) missing.push("district");
+  if (!fields.address || !fields.address.trim()) missing.push("address");
+  return missing;
+}
+
 router.get("/admin/customers", requireAdmin, async (req, res, next) => {
   try {
     const { q } = req.query;
@@ -21,6 +46,17 @@ router.get("/admin/customers", requireAdmin, async (req, res, next) => {
         { email: { contains: term, mode: "insensitive" } },
         { mobile: { contains: term, mode: "insensitive" } },
         { district: { contains: term, mode: "insensitive" } },
+        {
+          orders: {
+            some: {
+              OR: [
+                { mobile: { contains: term, mode: "insensitive" } },
+                { district: { contains: term, mode: "insensitive" } },
+                { order_code: { contains: term, mode: "insensitive" } },
+              ],
+            },
+          },
+        },
       ];
     }
 
@@ -46,23 +82,31 @@ router.get("/admin/customers", requireAdmin, async (req, res, next) => {
       prisma.user.count({ where }),
     ]);
 
-    const mobiles = users.map((u) => u.mobile).filter((m): m is string => Boolean(m));
     const userIds = users.map((u) => u.id);
+    const mobiles = users.map((u) => u.mobile).filter((m): m is string => Boolean(m));
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-    const [orders, activeCarts] = await Promise.all([
-      mobiles.length > 0
+    const orderOrConditions: any[] = [];
+    if (userIds.length > 0) orderOrConditions.push({ user_id: { in: userIds } });
+    if (mobiles.length > 0) orderOrConditions.push({ mobile: { in: mobiles } });
+
+    const [matchedOrders, activeCarts] = await Promise.all([
+      orderOrConditions.length > 0
         ? prisma.order.findMany({
-            where: { mobile: { in: mobiles } },
+            where: { OR: orderOrConditions },
             select: {
+              id: true,
+              user_id: true,
               mobile: true,
+              district: true,
+              address: true,
               total_tk: true,
               status: true,
               created_at: true,
             },
             orderBy: { created_at: "desc" },
           })
-        : Promise.resolve([]),
+        : Promise.resolve([] as OrderAggRow[]),
       userIds.length > 0
         ? prisma.cartSession.findMany({
             where: {
@@ -76,25 +120,38 @@ router.get("/admin/customers", requireAdmin, async (req, res, next) => {
         : Promise.resolve([]),
     ]);
 
-    const orderStatsByMobile = new Map<
-      string,
-      { order_count: number; lifetime_spent_tk: number; last_order_at: Date | null }
-    >();
-
-    for (const o of orders) {
-      const current = orderStatsByMobile.get(o.mobile) || {
-        order_count: 0,
-        lifetime_spent_tk: 0,
-        last_order_at: null,
-      };
-      current.order_count += 1;
-      if (!EXCLUDED_SPENT_STATUSES.includes(o.status)) {
-        current.lifetime_spent_tk += o.total_tk || 0;
+    // Also pull any unlinked orders sharing a phone discovered on user's linked orders
+    const discoveredMobiles = new Set<string>(mobiles);
+    for (const o of matchedOrders) {
+      if (o.mobile) discoveredMobiles.add(o.mobile);
+    }
+    const extraMobiles = Array.from(discoveredMobiles).filter((m) => !mobiles.includes(m));
+    let allOrders: OrderAggRow[] = matchedOrders;
+    if (extraMobiles.length > 0) {
+      const extraOrders = await prisma.order.findMany({
+        where: {
+          mobile: { in: extraMobiles },
+          user_id: null,
+        },
+        select: {
+          id: true,
+          user_id: true,
+          mobile: true,
+          district: true,
+          address: true,
+          total_tk: true,
+          status: true,
+          created_at: true,
+        },
+        orderBy: { created_at: "desc" },
+      });
+      const dedupMap = new Map<string, OrderAggRow>();
+      for (const o of [...matchedOrders, ...extraOrders]) {
+        dedupMap.set(o.id, o);
       }
-      if (!current.last_order_at || o.created_at > current.last_order_at) {
-        current.last_order_at = o.created_at;
-      }
-      orderStatsByMobile.set(o.mobile, current);
+      allOrders = Array.from(dedupMap.values()).sort(
+        (a, b) => b.created_at.getTime() - a.created_at.getTime()
+      );
     }
 
     const activeCartByUserId = new Map(
@@ -104,13 +161,61 @@ router.get("/admin/customers", requireAdmin, async (req, res, next) => {
     );
 
     const items = users.map((u) => {
-      const stats = u.mobile ? orderStatsByMobile.get(u.mobile) : undefined;
+      // Collect orders belonging to this user by user_id OR matching mobile
+      const userMobiles = new Set<string>();
+      if (u.mobile) userMobiles.add(u.mobile);
+      for (const o of allOrders) {
+        if (o.user_id === u.id && o.mobile) {
+          userMobiles.add(o.mobile);
+        }
+      }
+
+      const userOrders = allOrders.filter(
+        (o) => o.user_id === u.id || (o.user_id === null && userMobiles.has(o.mobile))
+      );
+
+      let totalSpentTk = 0;
+      let lastOrderAt: Date | null = null;
+      for (const o of userOrders) {
+        if (!EXCLUDED_SPENT_STATUSES.includes(o.status)) {
+          totalSpentTk += o.total_tk || 0;
+        }
+        if (!lastOrderAt || o.created_at > lastOrderAt) {
+          lastOrderAt = o.created_at;
+        }
+      }
+
+      const latestOrder = userOrders[0] || null;
+      const resolvedPhone = u.mobile || latestOrder?.mobile || null;
+      const resolvedDistrict = u.district || latestOrder?.district || null;
+      const resolvedAddress = u.address || latestOrder?.address || null;
+
+      const missingFields = computeMissingFields({
+        email: u.email,
+        phone: resolvedPhone,
+        district: resolvedDistrict,
+        address: resolvedAddress,
+      });
+
       const cart = activeCartByUserId.get(u.id);
+
       return {
-        ...u,
-        order_count: stats?.order_count ?? 0,
-        lifetime_spent_tk: stats?.lifetime_spent_tk ?? 0,
-        last_order_at: stats?.last_order_at ?? null,
+        id: u.id,
+        full_name: u.full_name,
+        email: u.email,
+        mobile: resolvedPhone,
+        phone: resolvedPhone,
+        address: resolvedAddress,
+        district: resolvedDistrict,
+        avatar_url: u.avatar_url,
+        auth_provider: u.auth_provider,
+        created_at: u.created_at,
+        updated_at: u.updated_at,
+        order_count: userOrders.length,
+        total_spent_tk: totalSpentTk,
+        lifetime_spent_tk: totalSpentTk,
+        last_order_at: lastOrderAt,
+        missing_fields: missingFields,
         has_active_cart: Boolean(cart),
         active_cart_subtotal: cart?.subtotal ?? 0,
       };
@@ -153,18 +258,19 @@ router.get("/admin/customers/:id", requireAdmin, async (req, res, next) => {
       });
     }
 
+    const orderOr: any[] = [{ user_id: user.id }];
+    if (user.mobile) orderOr.push({ mobile: user.mobile });
+
     const msgOrConditions: any[] = [{ user_id: user.id }];
     if (user.email) msgOrConditions.push({ sender_contact: user.email });
     if (user.mobile) msgOrConditions.push({ sender_contact: user.mobile });
 
     const [orders, activeCart, supportMessages] = await Promise.all([
-      user.mobile
-        ? prisma.order.findMany({
-            where: { mobile: user.mobile },
-            include: { items: true },
-            orderBy: { created_at: "desc" },
-          })
-        : Promise.resolve([]),
+      prisma.order.findMany({
+        where: { OR: orderOr },
+        include: { items: true },
+        orderBy: { created_at: "desc" },
+      }),
       prisma.cartSession.findFirst({
         where: {
           user_id: user.id,
@@ -179,8 +285,32 @@ router.get("/admin/customers/:id", requireAdmin, async (req, res, next) => {
       }),
     ]);
 
+    const latestOrder = orders[0] || null;
+    const resolvedPhone = user.mobile || latestOrder?.mobile || null;
+    const resolvedDistrict = user.district || latestOrder?.district || null;
+    const resolvedAddress = user.address || latestOrder?.address || null;
+    const totalSpentTk = orders.reduce(
+      (sum, o) => (EXCLUDED_SPENT_STATUSES.includes(o.status) ? sum : sum + (o.total_tk || 0)),
+      0
+    );
+
     return res.json({
-      customer: user,
+      customer: {
+        ...user,
+        mobile: resolvedPhone,
+        phone: resolvedPhone,
+        district: resolvedDistrict,
+        address: resolvedAddress,
+        order_count: orders.length,
+        total_spent_tk: totalSpentTk,
+        lifetime_spent_tk: totalSpentTk,
+        missing_fields: computeMissingFields({
+          email: user.email,
+          phone: resolvedPhone,
+          district: resolvedDistrict,
+          address: resolvedAddress,
+        }),
+      },
       orders,
       active_cart: activeCart,
       support_messages: supportMessages,
