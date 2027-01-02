@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { prisma } from "../db";
 import { authMiddleware, AuthenticatedRequest } from "../middleware/auth";
+import { normalizeBdPhone, isValidBdPhone } from "../lib/phone";
 
 const router = Router();
 
@@ -44,16 +45,31 @@ const orderItemSchema = z.object({
   qty: z.number().int().min(1).max(99),
 });
 
+const bdPhoneSchema = z
+  .string()
+  .transform((val) => normalizeBdPhone(val))
+  .refine((val) => isValidBdPhone(val), {
+    message: "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 01712345678)",
+  });
+
+const optionalSenderMobileSchema = z
+  .string()
+  .transform((val) => (val.trim() ? normalizeBdPhone(val) : ""))
+  .refine((val) => val === "" || isValidBdPhone(val), {
+    message: "সঠিক ১১ ডিজিটের সেন্ডার মোবাইল নম্বর দিন",
+  })
+  .transform((val) => (val === "" ? null : val))
+  .nullable()
+  .optional();
+
 const createOrderSchema = z.object({
   customer_name: z.string().min(2, "নাম লিখুন"),
-  mobile: z
-    .string()
-    .regex(/^01[3-9]\d{8}$/, "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 01712345678)"),
+  mobile: bdPhoneSchema,
   address: z.string().min(3, "সঠিক ঠিকানা দিন"),
   district: z.string().min(2, "জেলা সিলেক্ট করুন"),
   delivery_zone: z.enum(["inside_dhaka", "outside_dhaka"]),
   payment_method: z.enum(["cod", "sslcommerz", "bkash", "nagad", "rocket", "bank"]),
-  mfs_sender_number: z.string().nullable().optional(),
+  mfs_sender_number: optionalSenderMobileSchema,
   mfs_trx_id: z.string().nullable().optional(),
   tran_id: z.string().nullable().optional(),
   items: z.array(orderItemSchema).min(1, "কার্টে কোনো পণ্য নেই"),

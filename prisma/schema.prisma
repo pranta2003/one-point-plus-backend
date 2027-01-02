@@ -144,6 +144,12 @@ model Order {
   notes                  String?
   courier_name           String?
   tracking_code          String?
+  pathao_city_id         Int?
+  pathao_zone_id         Int?
+  pathao_area_id         Int?
+  consignment_id         String?
+  courier_status         String?
+  parcel_weight_kg       Float          @default(0.5)
   quoted_subtotal        Int?
   quote_note             String?
   internal_note          String?
@@ -264,12 +270,15 @@ model AdminUser {
   username        String          @unique
   display_name    String
   password_hash   String
-  role            AdminRole       @default(OWNER)
-  is_active       Boolean         @default(true)
-  failed_attempts Int             @default(0)
-  locked_until    DateTime?
-  last_login_at   DateTime?
-  last_login_ip   String?
+  role                    AdminRole       @default(OWNER)
+  is_active               Boolean         @default(true)
+  two_factor_enabled      Boolean         @default(false)
+  two_factor_secret       String?
+  two_factor_backup_codes String[]        @default([])
+  failed_attempts         Int             @default(0)
+  locked_until            DateTime?
+  last_login_at           DateTime?
+  last_login_ip           String?
   audit_logs      AdminAuditLog[]
   created_at      DateTime        @default(now())
   updated_at      DateTime        @updatedAt

@@ -6,13 +6,42 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { verifyIdTokenIfConfigured } from "../lib/firebaseAdmin";
 import { validateAvatarUrl } from "../lib/avatar";
+import { normalizeBdPhone, isValidBdPhone } from "../lib/phone";
 
 const router = Router();
+
+const ADMIN_PORTAL_BLOCK_MESSAGE = "This email cannot be used on the customer portal";
+
+async function isAdminEmail(emailOrIdentifier: string | null | undefined): Promise<boolean> {
+  if (!emailOrIdentifier) return false;
+  const trimmed = emailOrIdentifier.trim();
+  if (!trimmed) return false;
+  const admin = await prisma.adminUser.findFirst({
+    where: {
+      username: {
+        equals: trimmed,
+        mode: "insensitive",
+      },
+    },
+    select: { id: true },
+  });
+  return Boolean(admin);
+}
+
+const optionalBdMobileSchema = z
+  .string()
+  .transform((val) => (val.trim() ? normalizeBdPhone(val) : ""))
+  .refine((val) => val === "" || isValidBdPhone(val), {
+    message: "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন",
+  })
+  .transform((val) => (val === "" ? null : val))
+  .optional()
+  .nullable();
 
 const registerSchema = z.object({
   full_name: z.string().min(2, "পূর্ণ নাম কমপক্ষে ২ অক্ষরের হতে হবে"),
   email: z.string().email("সঠিক ইমেইল দিন").optional().nullable(),
-  mobile: z.string().regex(/^01[3-9]\d{8}$/, "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন").optional().nullable(),
+  mobile: optionalBdMobileSchema,
   password: z.string().min(6, "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে"),
   address: z.string().optional().nullable(),
   district: z.string().optional().nullable(),
@@ -29,7 +58,7 @@ const loginSchema = z.object({
 const updateProfileSchema = z.object({
   full_name: z.string().min(2).optional(),
   email: z.string().email().optional().nullable(),
-  mobile: z.string().regex(/^01[3-9]\d{8}$/).optional().nullable(),
+  mobile: optionalBdMobileSchema,
   address: z.string().optional().nullable(),
   district: z.string().optional().nullable(),
   password: z.string().min(6).optional(),
@@ -41,9 +70,21 @@ const JWT_SECRET = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
 router.post("/auth/register", async (req, res, next) => {
   try {
     const payload = registerSchema.parse(req.body);
+    const normalizedEmail = payload.email ? payload.email.trim().toLowerCase() : null;
 
-    if (payload.email) {
-      const existingEmail = await prisma.user.findUnique({ where: { email: payload.email } });
+    if (normalizedEmail && (await isAdminEmail(normalizedEmail))) {
+      return res.status(403).json({
+        error: {
+          code: "FORBIDDEN_EMAIL",
+          message: ADMIN_PORTAL_BLOCK_MESSAGE,
+        },
+      });
+    }
+
+    if (normalizedEmail) {
+      const existingEmail = await prisma.user.findFirst({
+        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+      });
       if (existingEmail) {
         return res.status(400).json({ error: { code: "EMAIL_EXISTS", message: "এই ইমেইল দিয়ে ইতিপূর্বে অ্যাকাউন্ট খোলা হয়েছে" } });
       }
@@ -60,7 +101,7 @@ router.post("/auth/register", async (req, res, next) => {
     const user = await prisma.user.create({
       data: {
         full_name: payload.full_name,
-        email: payload.email || null,
+        email: normalizedEmail,
         mobile: payload.mobile || null,
         password_hash,
         address: payload.address || null,
@@ -86,12 +127,27 @@ router.post("/auth/login", async (req, res, next) => {
     const payload = loginSchema.parse(req.body);
     const identifier = payload.identifier.trim();
 
+    if (await isAdminEmail(identifier)) {
+      return res.status(403).json({
+        error: {
+          code: "FORBIDDEN_EMAIL",
+          message: ADMIN_PORTAL_BLOCK_MESSAGE,
+        },
+      });
+    }
+
+    const normalizedMobile = normalizeBdPhone(identifier);
+    const orClauses: any[] = [
+      { email: { equals: identifier, mode: "insensitive" } },
+      { mobile: identifier },
+    ];
+    if (normalizedMobile !== identifier && isValidBdPhone(normalizedMobile)) {
+      orClauses.push({ mobile: normalizedMobile });
+    }
+
     const user = await prisma.user.findFirst({
       where: {
-        OR: [
-          { email: identifier },
-          { mobile: identifier },
-        ],
+        OR: orClauses,
       },
     });
 
@@ -129,14 +185,15 @@ router.get("/auth/me", authMiddleware, async (req: AuthenticatedRequest, res, ne
       return res.status(404).json({ error: { code: "NOT_FOUND", message: "ব্যবহারকারী পাওয়া যায়নি" } });
     }
 
-    let orders: any[] = [];
+    const orderOrClauses: any[] = [{ user_id: user.id }];
     if (user.mobile) {
-      orders = await prisma.order.findMany({
-        where: { mobile: user.mobile },
-        include: { items: true },
-        orderBy: { created_at: "desc" },
-      });
+      orderOrClauses.push({ mobile: user.mobile });
     }
+    const orders = await prisma.order.findMany({
+      where: { OR: orderOrClauses },
+      include: { items: true },
+      orderBy: { created_at: "desc" },
+    });
 
     const { password_hash: _, ...userProfile } = user;
     return res.json({ user: userProfile, orders });
@@ -260,6 +317,14 @@ const handleFirebaseGoogleAuth: import("express").RequestHandler = async (req, r
 
     const firebaseUid = verification.decoded.uid;
     const email = verification.decoded.email || null;
+    if (email && (await isAdminEmail(email))) {
+      return res.status(403).json({
+        error: {
+          code: "FORBIDDEN_EMAIL",
+          message: ADMIN_PORTAL_BLOCK_MESSAGE,
+        },
+      });
+    }
     const full_name = verification.decoded.name || email || firebaseUid;
     const rawPicture = verification.decoded.picture;
     const pictureCheck = rawPicture ? validateAvatarUrl(rawPicture) : null;
