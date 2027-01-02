@@ -40,6 +40,38 @@ export function signAdminToken(admin: {
   );
 }
 
+export function signAdminMfaToken(admin: {
+  id: string;
+  username: string;
+}): string {
+  return jwt.sign(
+    {
+      scope: "admin_mfa",
+      sub: admin.id,
+      username: admin.username,
+    },
+    getAdminJwtSecret(),
+    { expiresIn: "5m" }
+  );
+}
+
+export function verifyAdminMfaToken(
+  token: string
+): { sub: string; username: string } | null {
+  try {
+    const decoded = jwt.verify(token, getAdminJwtSecret()) as any;
+    if (!decoded || decoded.scope !== "admin_mfa" || !decoded.sub) {
+      return null;
+    }
+    return {
+      sub: String(decoded.sub),
+      username: String(decoded.username || ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function getClientIp(req: Request): string {
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded.trim()) {
@@ -128,6 +160,21 @@ export async function requireAdmin(
     try {
       decoded = jwt.verify(token, getAdminJwtSecret());
     } catch {
+      // Distinguish valid customer JWT (403 Forbidden) from invalid/expired tokens (401 Unauthorized)
+      const customerSecret = process.env.JWT_SECRET || "fallback-jwt-secret-key-opp";
+      try {
+        const customerDecoded = jwt.verify(token, customerSecret) as any;
+        if (customerDecoded && (customerDecoded.id || customerDecoded.userId)) {
+          return res.status(403).json({
+            error: {
+              code: "FORBIDDEN",
+              message: "Admin privileges required",
+            },
+          });
+        }
+      } catch {
+        // Not a valid customer token either -> fall through to 401
+      }
       return res.status(401).json({
         error: {
           code: "INVALID_ADMIN_TOKEN",
@@ -136,11 +183,20 @@ export async function requireAdmin(
       });
     }
 
-    if (!decoded || decoded.scope !== "opp_admin" || !decoded.sub) {
-      return res.status(401).json({
+    if (!decoded || decoded.scope === "admin_mfa") {
+      return res.status(403).json({
+        error: {
+          code: "MFA_REQUIRED",
+          message: "Two-factor authentication verification required",
+        },
+      });
+    }
+
+    if (decoded.scope !== "opp_admin" || !decoded.sub) {
+      return res.status(403).json({
         error: {
           code: "INVALID_ADMIN_SCOPE",
-          message: "Invalid admin token scope",
+          message: "Admin privileges required",
         },
       });
     }

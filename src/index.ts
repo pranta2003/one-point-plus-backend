@@ -30,6 +30,7 @@ import { errorHandler } from "./middleware/errorHandler";
 import { generalLimiter, writeLimiter, adminLimiter, badBotFilter, requestSanitizer } from "./middleware/security";
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 4000;
 const FRONTEND_URL = process.env.FRONTEND_URL || "https://one-point-plus.vercel.app";
 
